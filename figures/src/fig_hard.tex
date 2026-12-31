@@ -1,0 +1,95 @@
+\documentclass[tikz,border=1pt]{standalone}
+\input{../../mathglyphs}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\definecolor{chance}{HTML}{6B6B6B}
+\definecolor{own}{HTML}{1F4E79}
+\definecolor{bad}{HTML}{B03A2E}
+\begin{document}
+\begin{tikzpicture}[x=0.992in,y=1in,font=\footnotesize,
+  dec/.style={circle,draw=own,line width=.7pt,fill=own!12,inner sep=0pt,minimum size=11pt},
+  ch/.style={rectangle,draw=chance,line width=.7pt,fill=chance!15,inner sep=0pt,minimum size=9pt},
+  frc/.style={circle,draw=own!70,line width=.6pt,fill=white,inner sep=0pt,minimum size=6.5pt},
+  edge/.style={line width=.7pt,own},
+  fedge/.style={line width=.6pt,own!70,densely dashed,-{Stealth[length=3pt]}},
+  brace/.style={decorate,decoration={brace,amplitude=3pt,mirror},line width=.5pt,black!70}]
+% ------------------------------------------------------------- (a) early choice
+\node[font=\bfseries\small,anchor=west] at (-0.02,2.02) {a};
+\node[anchor=west] at (0.14,2.02) {early choice: $2$ arms at stage $1$};
+\node[dec] (r) at (0.12,1.05) {};
+\node[ch] (c1) at (0.62,1.42) {};
+\node[ch] (c2) at (0.62,0.68) {};
+\draw[edge] (r) -- node[above,sloped,inner sep=1.5pt]{arm 1} (c1);
+\draw[edge] (r) -- node[below,sloped,inner sep=1.5pt]{arm 2} (c2);
+\foreach \c/\y in {c1/1.42,c2/0.68}{
+  \node[frc] (\c a) at (0.92,\y) {};
+  \node[frc] (\c b) at (1.17,\y) {};
+  \node (\c d) at (1.42,\y) {$\cdots$};
+  \node[frc] (\c e) at (1.67,\y) {};
+  \draw[line width=.6pt,chance] (\c) -- (\c a);
+  \draw[fedge] (\c a) -- (\c b);
+  \draw[fedge] (\c b) -- (\c d);
+  \draw[fedge] (\c d) -- (\c e);
+}
+\node[anchor=south west,inner sep=1pt] at (0.50,1.52) {$B\sim\mathrm{Ber}\bigl(\tfrac12+\tfrac{4\varepsilon}{H}\bigr)$};
+\node[anchor=north west,inner sep=1pt] at (0.50,0.58) {$B\sim\mathrm{Ber}\bigl(\tfrac12\bigr)$};
+\draw[brace] (0.88,1.31) -- (1.71,1.31);
+\node[anchor=north,inner sep=2pt,align=center] at (1.295,1.25) {reward $B$ at each\\of the $H$ stages};
+\node[anchor=north west,align=left,inner sep=0pt] at (0.0,0.24) {$\Phi=H^2$:\ \ $\approx H^2/\varepsilon^2$ episodes};
+% ------------------------------------------------------------- (a) late choice
+\node[anchor=west] at (2.08,2.02) {late choice: $H+1$ arms at stage $H$};
+\node[frc] (p1) at (2.14,1.05) {};
+\node[frc] (p2) at (2.39,1.05) {};
+\node (pd) at (2.64,1.05) {$\cdots$};
+\node[dec] (q) at (2.95,1.05) {};
+\draw[fedge] (p1) -- (p2);
+\draw[fedge] (p2) -- (pd);
+\draw[fedge] (pd) -- (q);
+\draw[brace] (2.10,0.94) -- (2.74,0.94);
+\node[anchor=north,inner sep=2pt,align=center] at (2.42,0.88) {$H-1$ forced\\moves, reward $0$};
+\foreach \j/\y in {1/1.62,2/1.34,3/1.06,5/0.50}{
+  \node[ch] (k\j) at (3.42,\y) {};
+  \draw[edge] (q) -- (k\j);
+}
+\node at (3.42,0.80) {$\vdots$};
+\node[anchor=west,inner sep=2.5pt] at (k1.east) {$\mathrm{Ber}\bigl(\tfrac12+4\varepsilon\bigr)$};
+\node[anchor=west,inner sep=2.5pt] at (k2.east) {$\mathrm{Ber}\bigl(\tfrac12\bigr)$};
+\node[anchor=west,inner sep=2.5pt] at (k3.east) {$\mathrm{Ber}\bigl(\tfrac12\bigr)$};
+\node[anchor=west,inner sep=2.5pt] at (k5.east) {$\mathrm{Ber}\bigl(\tfrac12\bigr)$};
+\node[anchor=north west,align=left,inner sep=0pt] at (2.08,0.24) {$\Phi=H$:\ \ $\approx H/\varepsilon^2$ episodes};
+% separator
+\draw[black!30,line width=.52pt] (4.22,0.05) -- (4.22,2.1);
+% ------------------------------------------------------------- (b) continue or exit
+\node[font=\bfseries\small,anchor=west] at (4.30,2.02) {b};
+\node[anchor=west] at (4.46,2.02) {continue or exit};
+\def\top{1.62}
+\foreach \j/\x in {1/4.50,2/4.95,3/5.40,H/6.22}{
+  \node[dec,minimum size=15pt,font=\scriptsize] (x\j) at (\x,\top) {$x_{\j}$};
+}
+\node (xd) at (5.81,\top) {$\cdots$};
+\draw[edge,-{Stealth[length=3.5pt]}] (x1) -- (x2);
+\node[anchor=south,inner sep=1pt,font=\scriptsize] at (4.725,1.74) {continue};
+\draw[edge,-{Stealth[length=3.5pt]}] (x2) -- (x3);
+\draw[edge,-{Stealth[length=3.5pt]}] (x3) -- (xd);
+\draw[edge,-{Stealth[length=3.5pt]}] (xd) -- (xH);
+\draw[edge,-{Stealth[length=3.5pt]}] (xH) -- (6.56,\top) node[right,inner sep=2pt,text=black]{$0$};
+% exit rows: later exits higher
+\node[frc] (a2) at (4.95,0.50) {}; \node[frc] (a3) at (5.40,0.50) {}; \node (ad) at (5.81,0.50) {$\cdots$}; \node[frc] (aH) at (6.22,0.50) {};
+\draw[edge,rounded corners=3pt,-{Stealth[length=3.5pt]}] (x1) -- (4.50,0.50) -- (a2);
+\draw[fedge] (a2) -- (a3); \draw[fedge] (a3) -- (ad); \draw[fedge] (ad) -- (aH);
+\draw[fedge] (aH) -- (6.56,0.50) node[right,inner sep=2pt,text=bad]{$\Delta$};
+\node[frc] (b3) at (5.40,0.80) {}; \node (bd) at (5.81,0.80) {$\cdots$}; \node[frc] (bH) at (6.22,0.80) {};
+\draw[edge,rounded corners=3pt,-{Stealth[length=3.5pt]}] (x2) -- (4.95,0.80) -- (b3);
+\draw[fedge] (b3) -- (bd); \draw[fedge] (bd) -- (bH);
+\draw[fedge] (bH) -- (6.56,0.80) node[right,inner sep=2pt,text=bad]{$\Delta$};
+\node (cd) at (5.81,1.10) {$\cdots$}; \node[frc] (cH) at (6.22,1.10) {};
+\draw[edge,rounded corners=3pt,-{Stealth[length=3.5pt]}] (x3) -- (5.40,1.10) -- (cd);
+\draw[fedge] (cd) -- (cH);
+\draw[fedge] (cH) -- (6.56,1.10) node[right,inner sep=2pt,text=bad]{$\Delta$};
+\draw[edge,rounded corners=3pt,-{Stealth[length=3.5pt]}] (xH) -- (6.22,1.37) -- (6.56,1.37) node[right,inner sep=2pt,text=bad]{$\Delta$};
+\node[anchor=east,inner sep=1.5pt,font=\scriptsize,rotate=90] at (4.44,1.06) {exit};
+\node[anchor=south,inner sep=1pt,font=\scriptsize] at (6.64,1.74) {loss};
+\node[anchor=north west,align=left,inner sep=0pt] at (4.30,0.24) {$H(H{+}3)/2$ actions; Adaptive FTRL: $\Omega(H^4/\varepsilon^2)$};
+\end{tikzpicture}
+\end{document}

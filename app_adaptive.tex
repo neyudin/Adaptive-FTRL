@@ -1,0 +1,282 @@
+% ---------------------------------------------------------------------------
+\section{A Lower Bound for Adaptive FTRL with a Uniform Reference}\label{app:published-lower}
+% ---------------------------------------------------------------------------
+
+We analyze update (U2) of \citet[Algorithm~2]{fiegel23} on the
+continue-or-exit game of Section~\ref{sec:separation}. The uniform plan pays
+no regularization penalty, whereas a plan that often reaches the end of the
+game pays a penalty at many successive decisions. We compare these two costs
+for fixed learning and exploration parameters
+(Theorem~\ref{thm:published-comb}) and then substitute the bounds on the
+parameters to prove Theorem~\ref{thm:comb}.
+
+\subsection{The Update}
+
+Throughout this appendix $q_t=q_{X,t}$ is the row player's plan in episode
+$t$ of Adaptive FTRL, and $\eta>0$ and $\gamma>0$ are its base learning rate
+and its exploration parameter. Before episode $t$ let $n_t(e)$ be the
+cumulative reach estimate of action $e$ and $G_t(e)$ its cumulative estimated
+loss, both starting at zero. When $e$ is sampled with observed loss $z_t(e)$,
+\[
+ n_{t+1}(e)=n_t(e)+\frac1{q_t(e)+\gamma/(1+n_t(e))},\qquad
+ G_{t+1}(e)=G_t(e)+\frac{z_t(e)}{q_t(e)+\gamma/(1+n_t(e))},
+\]
+and unsampled actions keep their values. Let $\mathcal X$ be the set of the row
+player's information sets. At an information set $x\in\mathcal X$ let
+$\bar n_t(x)$ be the average of the estimates over its menu. Write
+$y\succeq x$ if $y=x$ or the row player recalls visiting $x$ at $y$. The local
+learning rate $\eta_t(x)$ is given by
+\[
+ \bar n_t(x)=\frac1{|\mathcal A(x)|}\sum_{a\in\mathcal A(x)}n_t(x,a),\qquad
+ \frac1{\eta_t(x)}=\frac{1+\max_{y\in\mathcal X:\,y\succeq x}\bar n_t(y)}{\eta}.
+\]
+A large estimate at a descendant thus decreases the learning rate at every
+preceding information set. For a plan $q$ let $\pi_q^x$ be its conditional
+action distribution at $x$. The reference $\pi^{0,x}$ is uniform on
+$\mathcal A(x)$ and $q^0$ is its realization plan. Adaptive FTRL chooses $q_t$
+to minimize
+\[
+ F_t^{\mathrm A}(q)=\langle q,G_t\rangle+\sum_{x\in\mathcal X}\frac{q(\operatorname{par}(x))}{\eta_t(x)}\,
+ D_{\mathrm{KL}}\bigl(\pi_q^x\,\|\,\pi^{0,x}\bigr),
+\]
+where an information set with zero incoming mass contributes zero. For a
+budget of $T$ episodes, a row player with $A$ actions and a confidence
+parameter $\delta_0\in(0,1)$, set $\iota=\ln(3AT/\delta_0)$ and
+$v=1+\log_2(1+T)$. The base parameters of \citet[Thm.~5.1]{fiegel23} are
+\[
+ \eta_0=2\sqrt{\frac{\iota T}{vA}},\qquad\gamma_0=\sqrt{\frac{2\iota HT}{vA}} .
+\]
+
+\subsection{A Bound at a Fixed Budget}
+
+\begin{theorem}[Uniform-reference Adaptive FTRL at a fixed budget]\label{thm:published-comb}
+Let $H\ge4$, $T\ge1$ and $\eta,\gamma>0$. Consider the continue-or-exit game
+with any exit loss $0<\Delta\le1$ and any number $A\ge A_0$ of row actions.
+Set $g=\max\{1,\gamma\}$ and $k=\lceil4g\ln(1+g)\rceil$. The average plans of
+Adaptive FTRL with the uniform reference satisfy
+\begin{align*}
+ \Pr\bigl\{\Gap(\bar q_X,\bar q_Y)\ge\Delta/2\bigr\}&\ge\tfrac78
+ &&\text{if }T\eta\Delta\le H/64,\\
+ \Pr\bigl\{\Gap(\bar q_X,\bar q_Y)\ge\Delta/8\bigr\}&\ge\tfrac78-\exp(-T/64)
+ &&\text{if }k\le T/8\text{ and }\eta\Delta\le H/2048 .
+\end{align*}
+\end{theorem}
+
+\begin{proof}
+We first take $A=A_0$. The row player chooses between continuing and exiting
+until its first exit; it remembers the exit stage and takes only forced
+actions afterwards. The column player follows a single forced path. The row
+loss is zero at every stage, except for a loss $\Delta$ at stage $H$ after an
+exit. Let $s_t$ be the probability of continuing to the end under $q_t$,
+given the past, and let $Y_t$ indicate that the player reaches the end
+without exiting in episode $t$. The best plan always continues and has zero
+loss, and the expected loss of $q_t$ is $\Delta(1-s_t)$. By linearity,
+\begin{equation}\label{eq:comb-gap}
+ \Gap(\bar q_X,\bar q_Y)=\Delta\Bigl(1-\frac1T\sum_{t=1}^Ts_t\Bigr).
+\end{equation}
+
+\emph{Cost of the reference.}
+At the uniform plan all divergence terms vanish, and
+$F_t^{\mathrm A}(q^0)=\langle q^0,G_t\rangle$ is nondecreasing in $t$. Given
+the past, an action $e$ of stage $H$ with loss $\Delta$ is sampled with
+probability $q_t(e)$, and its expected contribution to the increment is
+\[
+ q^0(e)\,\Delta\,\frac{q_t(e)}{q_t(e)+\gamma/(1+n_t(e))}\le q^0(e)\,\Delta .
+\]
+The masses of the reference at stage $H$ sum to one in this deterministic
+tree. Hence $\E F_{T+1}^{\mathrm A}(q^0)\le T\Delta$, and by Markov's inequality
+and optimality of $q_t$, with probability at least $\frac78$,
+\begin{equation}\label{eq:comb-ref}
+ F_t^{\mathrm A}(q_t)\le F_t^{\mathrm A}(q^0)\le8T\Delta\qquad(1\le t\le T).
+\end{equation}
+
+\emph{Cost of continuing.}
+Let $x_h$ be the information set at stage $h$ at which the player can still
+continue or exit, $p_{t,h}$ the conditional probability of continuing there,
+and $b_t=\min_{h\in[H]}1/\eta_t(x_h)$ the smallest inverse learning rate along this
+path. Write $P_t$ and $P^0$ for the laws of the first exit stage under $q_t$
+and $q^0$, with value $H+1$ for no exit. The chain rule for relative entropy
+gives
+\[
+ D_{\mathrm{KL}}(P_t\|P^0)=\sum_{h=1}^H\Bigl(\prod_{j=1}^{h-1}p_{t,j}\Bigr)\,\mathrm{kl}\bigl(p_{t,h},\tfrac12\bigr),
+\]
+with $\mathrm{kl}$ the binary relative entropy of
+Appendix~\ref{app:profile}. The product is the probability of reaching $x_h$,
+that is, its incoming mass. All estimated losses are nonnegative, so
+$F_t^{\mathrm A}(q_t)$ is at least $b_t$ times this sum. The event of no exit
+has probability $s_t$ under $P_t$ and $2^{-H}$ under $P^0$; keeping only its
+indicator gives a lower bound on the relative entropy. The binary entropy is
+at most $\ln2$, so whenever $s_t\ge\frac12$,
+\begin{equation}\label{eq:comb-kl}
+ F_t^{\mathrm A}(q_t)\ge b_t\,\mathrm{kl}\bigl(s_t,2^{-H}\bigr)\ge b_t\,(s_tH-1)\ln2>\frac{b_tH}8 ,
+\end{equation}
+where the last inequality uses $s_tH-1\ge\frac H2-1$, $\ln2>\frac23$ and $H\ge4$:
+$\frac23(\frac H2-1)\ge\frac H8$ for $H\ge\frac{16}5$. Since $b_t\ge1/\eta$, under
+$T\eta\Delta\le H/64$ the lower bound in~\eqref{eq:comb-kl} exceeds the upper
+bound in~\eqref{eq:comb-ref}. On the event of~\eqref{eq:comb-ref} every
+$s_t$ is therefore below $\frac12$, and the first claim follows
+from~\eqref{eq:comb-gap}.
+
+\emph{Growth of the inverse rates.}
+Suppose $k\le T/8$ and $\eta\Delta\le H/2048$. A high average continuation
+probability would force many complete traversals in the first half of
+training, and each traversal increases the reach estimate at every decision.
+Put $m=\lfloor T/2\rfloor$. Since $Y_u$ is binary with conditional mean $s_u$,
+the Azuma--Hoeffding inequality gives $\sum_{u=1}^{m}(Y_u-s_u)\ge-T/16$ except
+with probability at most $\exp(-2(T/16)^2/m)\le\exp(-T/64)$. Suppose this
+holds and $\sum_{u=1}^Ts_u>\frac78T$. Then
+\[
+ \sum_{u=1}^{m}Y_u>\tfrac78T-(T-m)-\tfrac1{16}T\ge\tfrac5{16}T-\tfrac12\ge\tfrac14T ,
+\]
+where $T\ge8$ follows from the condition on $k$. Moreover some $t>m$ has
+$s_t\ge\frac12$, since otherwise the sum would be at most
+$m+(T-m)/2\le\frac34T$.
+
+Before this episode $t$, each continuation action has been sampled at least
+$T/4$ times. The realization mass is at most one, so each visit increases its
+reach estimate $n$ by at least $(1+n)/(1+n+\gamma)$. While $1+n<\gamma$, a
+visit multiplies $1+n$ by at least $1+1/(2g)$; since
+$\ln(1+1/(2g))\ge1/(4g)$, at most $k$ visits suffice to reach
+$1+n\ge\gamma$. Each later visit adds at least $\frac12$. The reach estimate
+of each continuation action is therefore at least $(T/4-k)/2\ge T/16$.
+Averaging over the two actions at $x_h$ gives $\bar n_t(x_h)\ge T/32$, so
+$b_t\ge T/(32\eta)$, and~\eqref{eq:comb-kl} implies
+\[
+ F_t^{\mathrm A}(q_t)>\frac{HT}{256\,\eta}\ge8T\Delta ,
+\]
+contradicting~\eqref{eq:comb-ref}. Hence the mean of the $s_t$ is at most
+$\frac78$ on the intersection of the two events, and~\eqref{eq:comb-gap} with
+a union bound gives the second claim.
+
+\emph{Larger trees.}
+For $A>A_0$, replace the forced action of stage $H$ that follows an exit at
+stage one by $1+A-A_0$ actions, all with loss $\Delta$. The row player now
+has exactly $A$ actions. Only the choices at $x_1,\dots,x_H$ determine the
+exit stage, the additional divergence terms are nonnegative, and the masses
+of the reference at stage $H$ still sum to one. Every step above remains
+valid.
+\end{proof}
+
+With the prescribed parameters $(\eta_0,\gamma_0)$ and
+$\Delta=\min\{1,H/(2048\,\eta_0)\}$, the second bound gives, with probability at
+least $\frac78-\exp(-T/64)$ when $k\le T/8$,
+\[
+ \Gap(\bar q_X,\bar q_Y)\ge\frac18\min\Bigl\{1,\frac H{4096}\sqrt{\frac{vA}{\iota T}}\Bigr\}.
+\]
+When the second term is at most one, this is within a factor $O(\iota)$ of the
+upper bound $6H\sqrt{\iota vA/T}$ on the average regret proved by
+\citet[Thm.~5.1]{fiegel23}. The analysis of Adaptive FTRL with a uniform
+reference is thus tight on this family, up to logarithmic factors.
+
+\subsection{Proof of Theorem~\ref{thm:comb}}
+
+Fix $\delta_0\in(0,1)$ and $M,N>0$. For each $H$, $A\ge A_0$ and
+$0<\varepsilon\le\frac1{16}$ we use the same game with $\Delta=16\varepsilon$
+for all budgets, and verify the conditions of
+Theorem~\ref{thm:published-comb} for every integer
+$1\le T\le c_0H^2A/\varepsilon^2$ and all $0<\eta\le M\eta_0$,
+$0<\gamma\le N\gamma_0$. The constant $c_0>0$ is chosen below. Note that
+$\gamma_0^2=H\eta_0^2/2$.
+
+\emph{Case $T<H$.} We have
+\[
+ \eta^2\le M^2\eta_0^2\le\frac{4M^2H\ln(3AH/\delta_0)}{A}=O_{\delta_0,M}\Bigl(\frac{\ln H}H\Bigr),
+\]
+uniformly in $A\ge A_0$, because $\ln(3AH/\delta_0)/A$ decreases in $A$ on
+this range and $A_0\ge H^2/2$. Since $\Delta\le1$, we get
+$T\eta\Delta\le H/64$ for all sufficiently large $H$, and the first bound of
+Theorem~\ref{thm:published-comb} gives a gap of at least
+$\Delta/2=8\varepsilon$ with probability at least $\frac78$.
+
+\emph{Case $T\ge H$.} Write
+$\iota=\ln(3/\delta_0)+3\ln T+\ln(A/T^2)$. Using $\ln(A/T^2)\le A/T^2$ and
+$v=1+\log_2(1+T)$, there is a constant $C_0$ depending only on $\delta_0$
+with
+\[
+ \eta_0^2=\frac{4\iota T}{vA}\le C_0\Bigl(\frac TA+\frac1T\Bigr),\qquad
+ \gamma^2\le N^2\frac H2\eta_0^2\le\frac{3C_0N^2T}{2H},
+\]
+where the last step uses $A\ge H^2/2$ and $T\ge H$. Hence
+$k\le1+4g^2\le5+6C_0N^2T/H\le T/8$ for all sufficiently large $H$. If
+$T\le c_0H^2A/\varepsilon^2$, then
+\[
+ (\eta\Delta)^2\le C_0M^2\Bigl(\frac{256\,\varepsilon^2T}{A}+\frac{\Delta^2}T\Bigr)
+ \le C_0M^2\Bigl(256\,c_0H^2+\frac1H\Bigr)\le\Bigl(\frac H{2048}\Bigr)^2 ,
+\]
+where for the last inequality we choose
+$c_0\le(512\cdot2048^2\,C_0M^2)^{-1}$ and then take $H$ sufficiently large.
+The second bound of Theorem~\ref{thm:published-comb} gives a gap of at least
+$\Delta/8=2\varepsilon$ with probability at least
+$\frac78-\exp(-T/64)\ge\frac34$ once $H\ge64\ln8$. All lower bounds on $H$
+depend only on $\delta_0$, $M$ and $N$. \hfill$\square$
+
+\subsection{Two Complements}
+
+\paragraph{A pathwise bound on the continuation probability.}\label{app:continuation}
+The next bound uses only the quantities of a single run. Fix an episode $t$, write
+$\beta_{t,h}=1/\eta_t(x_h)$, $B_t=\max_{h\in[H]}\beta_{t,h}$ and
+$R_t^\star=(\ln2)\sum_{h=1}^{H}\beta_{t,h}$. Since all losses on the continuation
+path vanish, $R_t^\star$ is the objective value of always continuing. With
+$[z]_+=\max\{z,0\}$,
+\begin{equation}\label{eq:continuation}
+ s_t\le\exp\Bigl(-\frac{[R_t^\star-F_t^{\mathrm A}(q^0)]_+}{B_t}\Bigr).
+\end{equation}
+To prove this, minimize the objective backwards from the last decision. Let
+$U_h$ be the minimum cost from $x_h$ on per unit of incoming mass, with
+$U_{H+1}=0$, and let $E_h$ be the estimated loss of exiting at $x_h$ plus the
+minimum cost of the exit subtree per unit of mass. Both the estimated losses
+and the reach-weighted divergences of a subtree scale linearly with its
+incoming mass. Writing $p$ for the probability of continuing and
+$\beta=\beta_{t,h}$,
+\[
+ U_h=\min_{p\in[0,1]}\bigl\{(1-p)E_h+pU_{h+1}+\beta\,\mathrm{kl}(p,\tfrac12)\bigr\}
+ =-\beta\ln\frac{\exp(-E_h/\beta)+\exp(-U_{h+1}/\beta)}2 ,
+\]
+with the unique minimizer
+$p_{t,h}=\exp(-U_{h+1}/\beta)/(\exp(-E_h/\beta)+\exp(-U_{h+1}/\beta))$, so that
+$U_h=U_{h+1}+\beta\ln(2p_{t,h})$. Summing over the stages and substituting
+$U_1=F_t^{\mathrm A}(q_t)$ and $s_t=\prod_{h=1}^{H}p_{t,h}$,
+\[
+ [R_t^\star-F_t^{\mathrm A}(q^0)]_+\le R_t^\star-F_t^{\mathrm A}(q_t)
+ =\sum_{h=1}^{H}\beta_{t,h}\ln\frac1{p_{t,h}}\le B_t\ln\frac1{s_t},
+\]
+where the first inequality compares the minimizer with both $q^0$ and the
+plan that always continues. Exponentiating gives~\eqref{eq:continuation} on
+every training history and for all positive base parameters.
+
+\paragraph{A single choice at the last stage.}
+Even with two actions at stage $H$ and no other choice, the local learning
+rate of Adaptive FTRL decreases so quickly that the worse action keeps a
+substantial probability.
+
+\begin{lemma}[A single binary decision]\label{lem:published-binary}
+Suppose the column player has one action at every stage, and the row player
+has one action at each of the first $H-1$ stages and two actions at stage
+$H$ with losses zero and $\Delta\in(0,1]$. For all $\eta,\gamma>0$ the average
+plans of uniform-reference Adaptive FTRL satisfy, on every training history,
+\[
+ \Gap(\bar q_X,\bar q_Y)\ge\frac\Delta{1+\exp(2\eta\Delta)} .
+\]
+\end{lemma}
+\begin{proof}
+At the start of episode $t$ let $m_0=n_t(e_0)$ and $m_1=n_t(e_1)$ be the
+reach estimates of the actions with losses zero and $\Delta$; their
+cumulative estimated losses are $0$ and $\Delta m_1$. Only the last
+information set can contribute a nonzero divergence. Its parent has mass one
+and its inverse learning rate is $\beta=(1+(m_0+m_1)/2)/\eta$. Minimizing the
+objective over the probability $p$ of the action with loss $\Delta$ gives
+\[
+ p=\frac1{1+\exp(\Delta m_1/\beta)}\ge\frac1{1+\exp(2\eta\Delta)} ,
+\]
+since $m_1\le2(1+(m_0+m_1)/2)$. The gap of the average plans equals $\Delta$
+times the mean of these probabilities over the episodes.
+\end{proof}
+
+In this game the total budgets are $H+1$ and $H$, so $K(H+1)+K(H)=1$ in
+Theorem~\ref{thm:cap-complexity}, and the minimax rate is
+$\widetilde\Theta(1/\varepsilon^2)$. Taking $\Delta=\min\{1,1/(2\eta)\}$ in
+Lemma~\ref{lem:published-binary} gives a gap of at least
+$\min\{1,1/(2\eta)\}/(1+\exp(1))$ on every history. For $T=H^2$ and fixed
+confidence the prescribed rate $\eta_0$ is of order $\sqrt H$, so the gap is
+$\Omega(H^{-1/2})$, whereas the minimax gap for these budgets is
+$\widetilde\Theta(H^{-1})$.

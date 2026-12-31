@@ -1,0 +1,218 @@
+% ---------------------------------------------------------------------------
+\section{A Newton Method on the Recorded Tree}\label{app:solver}
+% ---------------------------------------------------------------------------
+
+We compute the plan for each episode by an active-set Newton iteration.
+The two passes over the recorded tree take linear time when menu sizes
+are bounded. The implementation in \texttt{experiments/src/solver.hpp}
+also serves as our solver for Balanced FTRL.
+
+\subsection{The Subproblem and Its Structure}
+
+By~\eqref{eq:subproblem}, the plan $q_t$ minimizes
+\[
+ F(q)=\sum_{e\in\mathcal E}\Bigl(\alpha(e)\,q(e)+\lambda(e)\,\bigl(q(e)+c\bigr)\ln\bigl(q(e)+c\bigr)\Bigr)
+\]
+over the realization plans of the recorded tree. In this appendix $\mathcal X$
+and $\mathcal E$ denote the recorded information sets and actions of the player,
+$\lambda(e)\ge0$, and
+$\lambda(e)=0$ for actions that carry no statistics. For a terminal payoff
+only the actions that can end a play have $\lambda(e)>0$; for pooled labels
+the coefficients of all labels with the same last strategic action $s$ are
+added to those of $s$. A label with constant mass one contributes only a
+constant. The code stores $a_e=\alpha(e)+\lambda(e)$ and uses
+$a_eq(e)+\lambda(e)(q(e)+c)(\ln(q(e)+c)-1)$, which differs from the
+corresponding term of $F$ by $-c\lambda(e)$.
+
+Write the constraints~\eqref{eq:flow} as $Mq=b$, $q\ge0$, with one row per
+recorded information set: the row of $x$ has $+1$ at the actions of $x$ and
+$-1$ at $\operatorname{par}(x)$, and $b_x=1$ if $x$ has no predecessor and
+$b_x=0$ otherwise. The gradient and the Hessian of $F$ are
+\[
+ \nabla F(q)_e=\alpha(e)+\lambda(e)\bigl(1+\ln(q(e)+c)\bigr),\qquad
+ \nabla^2F(q)=\operatorname{diag}\Bigl(\frac{\lambda(e)}{q(e)+c}\Bigr).
+\]
+Ignoring the sign constraints for a moment, the Newton step $d$ solves the
+KKT system
+\[
+ \begin{pmatrix}\nabla^2F(q)&M^{\top}\\ M&0\end{pmatrix}\begin{pmatrix}d\\ \nu\end{pmatrix}
+ =\begin{pmatrix}-\nabla F(q)\\0\end{pmatrix}.
+\]
+Two information sets can have the same parent action. Their rows then
+overlap in its column, so even with an invertible diagonal block the
+Schur complement on the rows need not be a tree. We keep the action
+variables in the tree and eliminate subtrees in postorder
+\citep{boyd04,davis06}. Each subtree passes two numbers to its parent
+action. This also lets us handle zero curvature without inverting the
+Hessian.
+
+\subsection{One Newton Step}
+
+For an information set $x$ and a change $D$ of its incoming mass, let
+$\Psi_x(D)$ be the smallest value of the quadratic model of $F$ over the
+subtree of $x$, subject to the flow equalities. First suppose the
+effective curvatures below are positive. Then
+$\Psi_x(D)=\Psi_x(0)+\nu_xD+\frac12\kappa_xD^2$. The constant accounts
+for redistribution within the subtree at fixed incoming mass. For each
+action $e=(x,a)$, its own marginal cost and curvature add to those of
+all its child subtrees, giving
+\[
+ \mu_e=\nabla F(q)_e+\sum_{y\in\mathcal X:\,\operatorname{par}(y)=e}\nu_y,\qquad
+ \chi_e=\frac{\lambda(e)}{q(e)+c}+\sum_{y\in\mathcal X:\,\operatorname{par}(y)=e}\kappa_y .
+\]
+Write $\mu_a,\chi_a,d_a$ for the values at $e=(x,a)$. Minimizing
+$\sum_{a\in\mathcal A(x)}(\mu_ad_a+\frac12\chi_ad_a^2)$ subject to
+$\sum_{a\in\mathcal A(x)}d_a=D$ gives
+\begin{equation}\label{eq:schur}
+ \nu_x=\frac{\sum_{a\in\mathcal A(x)}\mu_a/\chi_a}{\sum_{a\in\mathcal A(x)}1/\chi_a},\qquad
+ \kappa_x=\frac1{\sum_{a\in\mathcal A(x)}1/\chi_a},\qquad
+ d_a=\frac{\nu_x+\kappa_xD-\mu_a}{\chi_a}.
+\end{equation}
+Indeed, the marginal costs $\mu_a+\chi_ad_a$ agree at the minimum.
+Summing the resulting steps gives the common value $\nu_x+\kappa_xD$,
+whose negative is the multiplier in the displayed KKT system. Integrating
+this affine marginal cost gives the expression for $\Psi_x(D)$.
+A leaf-to-root pass computes the coefficients, and a root-to-leaf pass
+assigns the steps, starting with $D=0$ at each root.
+
+With bounds on the steps, the active set can change with $D$. The backward
+pass in Algorithm~\ref{alg:newton} uses the local model at $D=0$. The
+forward pass solves each menu again at the assigned $D$. Together they give
+a candidate direction. They solve the equality-constrained system exactly
+when all effective curvatures are positive and no bound intervenes.
+
+\begin{algorithm}[ht]
+\caption{A candidate direction and its current optimality certificate}\label{alg:newton}
+\begin{algorithmic}[1]
+\REQUIRE plan $q$, coefficients $\alpha,\lambda$, shift $c$
+\FOR{information sets $x$ from the leaves to the roots}
+\FOR{$a\in\mathcal A(x)$, with $e=(x,a)$}
+\STATE $\mu_e\leftarrow\nabla F(q)_e+\sum_{y\in\mathcal X:\,\operatorname{par}(y)=e}\nu_y$;\quad
+ $\chi_e\leftarrow\lambda(e)/(q(e)+c)+\sum_{y\in\mathcal X:\,\operatorname{par}(y)=e}\kappa_y$
+\STATE $\omega_e\leftarrow\nabla F(q)_e+\sum_{y\in\mathcal X:\,\operatorname{par}(y)=e}\omega_y$ \hfill(value of the cheapest pure continuation)
+\ENDFOR
+\STATE $(\nu_x,\kappa_x)\leftarrow$ local price and curvature at $D=0$,\quad $\omega_x\leftarrow\min_{a\in\mathcal A(x)}\omega_{(x,a)}$
+\ENDFOR
+\STATE $\rho\leftarrow\langle\nabla F(q),q\rangle-\sum_{x\in\mathcal X:\,x\text{ is a root}}\omega_x$
+\FOR{information sets $x$ from the roots to the leaves}
+\STATE $D\leftarrow d(\operatorname{par}(x))$, or $0$ if $x$ has no predecessor
+\STATE $(d_a)_{a\in\mathcal A(x)}\leftarrow$ water filling at $x$ with total change $D$
+\ENDFOR
+\STATE \textbf{return} direction $d$ and certificate $\rho$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Water-filling inside an information set.}
+For fixed subtree models, the local problem is
+\[
+ \min_{d\in\mathbb R^{\mathcal A(x)}}\ \sum_{a\in\mathcal A(x)}\Bigl(\mu_ad_a+\tfrac12\chi_ad_a^2\Bigr)
+ \quad\text{subject to}\quad \sum_{a\in\mathcal A(x)}d_a=D,\qquad d_a\ge-\underline d_a\ \ (a\in\mathcal A(x)) .
+\]
+For $\chi_a>0$ we take
+$\underline d_a=\min\{q(e),(1-\exp(-1))(q(e)+c)\}$.
+This keeps $q(e)+d_a\ge0$ and $q(e)+d_a+c\ge\exp(-1)(q(e)+c)$.
+For $\chi_a=0$ we take $\underline d_a=q(e)$. Zero effective curvature
+can occur, for example, at an unplayed action with no recorded descendants.
+
+Suppose $D\ge-\sum_{a\in\mathcal A(x)}\underline d_a$, so the local problem is feasible.
+Start the flat actions at their lower bounds. For the positive curvatures,
+compute the common marginal cost from~\eqref{eq:schur}, subtracting the
+steps already fixed from $D$. Fix each violating step at its lower bound
+and repeat. Fixing a step increases the mass assigned to it, so the price
+on the remaining actions can only fall. No clipped action has to reenter.
+At most $|\mathcal A(x)|$ scans of the candidate set are needed.
+
+If there are flat actions, the price cannot exceed the smallest of
+their marginal costs. At this cap, use
+$d_a=\max\{-\underline d_a,(\nu-\mu_a)/\chi_a\}$ for $\chi_a>0$, where
+$\nu$ is the capped price. Divide the remaining \emph{new} mass equally
+among the cheapest flat actions. This rule also covers an entirely flat
+menu. In either case the free actions have the same marginal cost, and
+every action at its bound has marginal cost at least as large. These
+conditions prove optimality for the local problem. The implementation
+treats costs within $10^{-12}(1+|\nu|)$ of the cap as tied. In exact
+arithmetic, sharing mass this way raises the local quadratic cost by
+at most this tolerance times the mass shared. Only the linear terms
+change, and each unit of shared mass costs at most that much extra.
+
+The backward pass uses the reciprocal sum in~\eqref{eq:schur} over the
+remaining free actions of positive curvature, or zero curvature when
+the flat actions absorb the excess. At zero incoming mass it uses the
+marginal cost and curvature of a cheapest action. The relative bounds
+are local safeguards. If the new incoming mass is zero, the forward pass
+sets the entire menu to zero. If a requested reduction exceeds the sum
+of the local bounds, a feasible reduction can require relaxing the
+relative bounds. We restore the flow constraints after each trial step
+as described below.
+
+\paragraph{Globalization.}
+Let $s_0$ be the initial slope in the proposed direction. If $s_0\ge0$,
+or on every 25th iteration, we use the Frank--Wolfe direction toward a
+pure minimizer of the linearization. Its slope is $-\rho$. We stop if
+we have no descent direction. Otherwise we try the full step, accepting
+it when the slope evaluated at the trial plan is at most $-s_0/2$, with
+$s_0$ updated if the direction changed. On a feasible line segment the
+directional derivative is nondecreasing by convexity. If the slope
+test fails, the code bisects the interval $[0,1]$ 40 times, using zero
+as the target slope. It takes the lower endpoint if positive and
+the upper endpoint otherwise. Clipping and rescaling can move the
+trial plan off the line, so we recompute the certificate at the plan
+we actually use.
+
+\paragraph{Certificate.}
+The leaf-to-root pass also evaluates $\min_{v\in Q}\langle\nabla F(q),v\rangle$
+by dynamic programming over pure plans. The difference
+$\rho=\langle\nabla F(q),q\rangle-\min_{v\in Q}\langle\nabla F(q),v\rangle$
+bounds $F(q)-\min_{v\in Q}F(v)$ by convexity, and it is exactly the quantity that
+enters the regret bound for approximate minimizers
+(Appendix~\ref{app:approx}). For $r$ recorded root components we target
+$\rho\le10^{-7}/r$ in each component and allow at most 200 iterations
+per component per solve. We sum the current component certificates
+and record the largest total attained at the end of a solve. This
+separates the requested tolerance from the accuracy attained.
+
+\subsection{Cost per Episode}
+
+\paragraph{Decomposition.}
+The incoming mass of an information set without a predecessor is one,
+whatever the plan. The objective and the constraints therefore separate over
+the subtrees of these information sets, which we call components. In card
+games a component corresponds to a private card, together with the
+opponent's first move for the player who acts second. An episode changes the
+coefficients of the sampled path only, so only its component is solved again,
+unless the episode samples an action for the first time, in which case the
+scale of its stage changes and all components are updated.
+
+\paragraph{Warm start.}
+Each solve starts from the preceding plan. Table~\ref{tab:timing}
+reports the mean number of iterations per player per episode and the
+time for both players together. The number of steps can change when new actions enter the
+objective or the active set changes.
+
+\paragraph{Complexity.}
+If a component contains $M_{\mathrm c}$ actions, the two tree traversals
+visit $O(M_{\mathrm c})$ entries. The repeated scans in the water-filling
+routine take at most $O(\sum_{x\in\mathcal X_{\mathrm c}}|\mathcal A(x)|^2)$ operations per
+iteration, where $\mathcal X_{\mathrm c}$ is the set of information sets of the component. This is
+$O(A_{\max}M_{\mathrm c})$ for maximum menu size $A_{\max}$.
+The working storage is linear in the number of recorded actions.
+The simulator also allocates arrays for the full game and fills in
+uniform play at unrecorded menus for sampling and evaluation.
+
+IXOMD and Adaptive FTRL update the sampled path in $O(HA_{\max})$
+operations. Balanced FTRL with Shannon entropy also admits a path
+update \citep{fiegel23}. For convenience we use the solver above for
+Balanced FTRL with a shift of $10^{-14}$. Its timings include this
+choice, and its numerical iterates can differ from those of the
+closed-form update. Whether a path update can attain the rate of
+Theorem~\ref{thm:profile} remains open (Section~\ref{sec:discussion}).
+
+\paragraph{Numerical safeguards.}
+We clip negative trial masses to zero, then rescale the entries of each
+menu to sum to the new incoming mass. If the sum before rescaling is zero,
+we split the incoming mass uniformly. This leaves a feasible plan
+unchanged in exact arithmetic. The arguments of the logarithms are at
+least $c>0$. In our tests the constraint residual stays below $10^{-10}$.
+The unit tests (\texttt{experiments/src/tests.cpp})
+compare the solver on random instances with an independent evaluation of the
+certificate and with runs from random starting points.

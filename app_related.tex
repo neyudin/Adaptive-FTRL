@@ -1,0 +1,220 @@
+% ---------------------------------------------------------------------------
+\section{Related Work, Applications, Notation and a Worked Example}\label{app:related}
+% ---------------------------------------------------------------------------
+
+\subsection{Related Work in More Detail}
+
+\paragraph{Equilibrium computation with a known tree.}
+The sequence form \citep{vonstengel96,koller96} represents a strategy by
+its realization plan, which turns the computation of a Nash equilibrium of a
+zero-sum game with perfect recall into a bilinear saddle-point problem over
+two polytopes of the form~\eqref{eq:flow}. First-order methods for this
+problem need a regularizer that is compatible with the tree. Dilated
+regularizers apply a local regularizer at every information set and scale it
+by the incoming mass \citep{hoda10,kroer20,farina21dgf}; the Kullback--Leibler
+penalty of Adaptive FTRL in Section~\ref{sec:separation} is of this kind.
+\citet{fan24} show that dilated entropy is optimal up to logarithmic factors
+for online learning with full feedback, and \citet{soleymani26} refine this
+to instance-dependent bounds. Counterfactual regret minimization
+\citep{zinkevich07} decomposes the regret over information sets, and its
+sampled variants \citep{lanctot09} are the basis of large-scale solvers
+\citep{bowling15,moravcik17,brown18}. All of these methods either traverse
+the tree or receive, in every round, the loss of every action. Our
+regularizer is not dilated: it is a separable function of the masses
+$q(e)$, which is what allows a different weight for every action and a
+different scale for every stage.
+
+\paragraph{Learning from trajectories.}
+In the bandit setting a player observes one trajectory per episode.
+\citet{farina20} give a general reduction from sampled to full feedback,
+\citet{farinaBLO21} obtain $O(\sqrt T)$ expected regret by bandit linear
+optimization on the sequence form, and \citet{farina21} obtain sublinear
+regret when the decision problem itself is discovered during play, which is
+the unknown-tree setting of this paper. The first high-probability bound of
+order $1/\sqrt T$ is due to \citet{kozuno21}, whose IXOMD combines online
+mirror descent with implicit exploration \citep{kocak14,neu15}; its bound has
+an extra factor equal to the number of information sets. \citet{bai22} remove
+this factor with \emph{balanced} exploration policies, which are computed
+from the numbers of actions in the subtrees and hence require the tree, and
+\citet{fiegel23} obtain the optimal rate $\widetilde O(HC/\varepsilon^2)$
+with Balanced FTRL together with a matching lower bound. The same paper
+introduces Adaptive FTRL, which replaces the balanced policy by estimates of
+the reach collected during play and needs only the total number of actions
+to set its rates; its guarantee is larger by a factor $H$. Our method also
+estimates the reach, but uses the estimates to set one learning rate per
+action in a separable regularizer, and it adapts its scale to the number of
+actions that have been sampled, so that no size parameter is needed.
+\citet{song22} extend balanced methods to correlated equilibria of
+multi-player games. \citet{fiegel24} analyze mirror descent with local
+updates under a fixed sampling policy. Guarantees for the last iterate
+instead of the average are studied by \citet{cai23}, \citet{zhao25},
+\citet{fiegel25} and \citet{fiegel26}. \citet{maiti25} treat online shortest
+paths in directed acyclic graphs with bandit feedback against adaptive
+adversaries, \citet{pasteris26} study switching regret in extensive-form
+games, \citet{tang24} study double-oracle methods, and \citet{zhang21} certify
+near-optimal strategies in black-box games.
+
+\paragraph{Adaptive regularization.}
+Adding at every round a regularization term centered at the current iterate
+is the proximal form of FTRL \citep{mcmahan17}. We use it because our
+weights can change in either direction. For a sampled action the weight is
+$1/r+r n$. Discovering an action at the same stage raises $r$, which reduces
+$1/r$ and increases $r n$. Centering each increment at the plan just played
+lets us treat both signs in the same argument
+(Lemma~\ref{apd:ftrl}).
+
+\paragraph{Lower bounds and the role of the horizon.}
+Lower bounds for bandits compare an instance with a perturbed one through
+the relative entropy of the observations \citep{auer02,kaufmann16}. In
+sequential problems one uncertain outcome can be paid at many stages, which
+is the source of the horizon factors in the sample complexity of Markov
+decision processes \citep{azar13,sidford18,jin21,domingues21} and of Markov
+games \citep{bai20,sidford20,liu21}. The drawings of hard instances in
+Figure~\ref{fig:hard} follow the style of this literature, in particular of
+\citet{jin21}. The lower bound of \citet{fiegel23} repeats a Bernoulli reward
+along a path of an extensive-form game; Theorem~\ref{thm:profile} places the
+choice at an arbitrary stage and shows that the resulting bound can be
+matched stage by stage.
+
+\subsection{Sequential Games in Machine Learning}\label{app:ml}
+
+Several learning problems are zero-sum games whose tree is seen only along
+sampled trajectories: Nash learning from human feedback
+\citep{munos24,swamy24}, in which a response of a language model is a path in
+a token tree; debate protocols for AI alignment \citep{irving18}, in which a
+judge supplies terminal feedback to two models; and adversarial training of
+generative models \citep{goodfellow14} when generation is sequential. In all
+three the feedback is a terminal payoff along one path, the regime of
+Corollary~\ref{cor:terminal}, whose bound depends on the terminal actions that
+play reaches and not on the depth. Using it there requires reach-balanced
+rates with function approximation.
+
+\subsection{Notation}
+
+An episode is one play of the game. The subscript $t$ on a plan or on a
+cumulative estimate refers to the start of episode $t$. Quantities computed
+from the observation of that episode, such as $\widehat p_t(e)$, enter the
+next cumulative estimate. We omit the player index when describing the
+update of one player.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{.2\linewidth}p{.76\linewidth}@{}}
+\toprule
+\textbf{Game} & \\
+\midrule
+$i\in\{X,Y\}$ & Player; $X$ maximizes the total reward and $Y$ minimizes it.\\
+$h,H$ and $t,T$ & Stage and number of stages; episode and number of episodes.\\
+$[n]$ & The set $\{1,\dots,n\}$; for example, $h\in[H]$.\\
+$\ln$, $\log_2$, $\exp$ & Natural logarithm, logarithm to base two and exponential function.\\
+$x$, $\mathcal A(x)$, $e=(x,a)$ & Information set, its menu, and an action (coordinate); $e$ never denotes the base of $\exp$.\\
+$\mathcal X$, $\mathcal E_h$, $\mathcal E$ & Information sets of a player, its reachable actions at stage $h$ and $\mathcal E=\bigcup_{h=1}^{H}\mathcal E_h$.\\
+$Q_i$, $q_{i,t}$, $\bar q_i$ & Realization plans of player $i$, the plan of episode $t$, and the average plan.\\
+$J$, $\Gap$ & Expected total reward and Nash gap (Definition~\ref{def:gap}).\\
+$\varepsilon,\delta$ & Target gap and failure probability.\\
+\midrule
+\textbf{Counts at stage $h$} & \\
+\midrule
+$A_{i,h}$, $a_{i,h}$ & Number of reachable actions and a bound on it; $C=\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}A_{i,h}$.\\
+$V_h(t)$, $V_{i,h}$ & Distinct actions sampled before episode $t$, and during all $T$ episodes.\\
+$W_{i,h}$, $D_{i,h}$ & Sampled and reachable labels when forced moves are pooled.\\
+$d_h$, $\Phi(\boldsymbol a)$ & Remaining stages $H-h+1$, and $\max_{i\in\{X,Y\},\,h\in[H]}(a_{i,h}-1)d_h^2$.\\
+\midrule
+\textbf{Update} & \\
+\midrule
+$p_t(e)$, $\ell_t(e)$ & Reach of $e$, and reach times expected stage loss (Section~\ref{sec:model}).\\
+$Y_t(e)$, $z_t(e)$ & Indicator that $e$ is sampled, and the loss observed there.\\
+$\widehat p_t(e)$, $\widetilde\ell_t(e)$ & Estimates~\eqref{eq:estimates} of $p_t(e)$ and $\ell_t(e)$.\\
+$n_t(e)$, $G_t(e)$ & Cumulative estimates $\sum_{s=1}^{t-1}\widehat p_s(e)$ and $\sum_{s=1}^{t-1}\widetilde\ell_s(e)$.\\
+$I$, $\kappa$ & Confidence factor~\eqref{eq:I} and exploration parameter.\\
+$r_{h,t}$, $\eta_t(e)$, $g_t(e)$ & Stage scale~\eqref{eq:scale}, learning rate~\eqref{eq:rate} and offset~\eqref{eq:offset}.\\
+$\lambda_t(e)$, $\Delta\lambda_t(e)$ & Weight~\eqref{eq:weights} and its change after episode $t$.\\
+$c$, $B_c(u,v)$ & Shift $4I/(9T)$ and shifted entropy divergence.\\
+$F_t$, $F_t^{\mathrm A}$ & Objectives of \ours{} and of Adaptive FTRL.\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\subsection{The First Updates in Two Small Games}\label{app:worked}
+
+Figure~\ref{fig:updates} follows Algorithm~\ref{alg:player} through its first
+updates in a game with a chance move and in a deterministic game, for
+$T=10^4$, $\delta=0.05$ and $\kappa=1$. The script
+\texttt{verification/numeric/worked\_example.py} reproduces all numbers.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_updates.pdf}
+\caption{The first updates of \ours{}. Thick lines mark the sampled
+trajectory, numbers on edges are realization masses, and symbols are as in
+Figures~\ref{fig:mass} and~\ref{fig:hard}. (a) In the game of
+Figure~\ref{fig:mass} one observed loss lowers the mass of $\mathsf L$
+slightly, and a new action at stage two changes the scale of that stage and
+hence the weight of $e_1$. (b) In the continue-or-exit game with three stages
+the estimated loss is charged to the exit at $x_2$, and the released mass
+passes to the other action of the same menu.}\label{fig:updates}
+\end{figure}
+
+\paragraph{A game with a chance move.}
+In the game of Figure~\ref{fig:mass} we have $H=2$, so $I\approx17.18$ and
+$c\approx7.6\cdot10^{-4}$.
+
+\emph{Episode 1.} The record is empty and the player plays uniformly, so
+$q_1(\mathsf L)=q_1(\mathsf R)=\frac12$. Suppose it takes $\mathsf L$, sees
+heads, and pays a loss of one at $e_1$ and nothing at the first stage. No
+action has been sampled before, so both stages have scale
+$r_{h,1}=1/\sqrt T=0.01$, both sampled actions have learning rate
+$\eta_1=0.01$ and offset
+$g_1=(1+2I\cdot0.01)\cdot0.01\approx0.0134$, and
+\[
+ \widehat p_1(\mathsf L)=\widehat p_1(e_1)=\widetilde\ell_1(e_1)=\frac1{1/2+g_1}\approx1.948 .
+\]
+The estimate of the reach of $e_1$ uses the player's mass $\frac12$, although
+the probability of choosing $\mathsf L$ and seeing heads is $\frac14$: the
+factor $\frac12$ of the coin is what the reach $p_1(e_1)=\frac12$ accounts for,
+and $\widehat p_1(e_1)$ equals $2$ up to the offset on the event that has
+probability $\frac14$. After the episode each stage has one sampled action,
+the scales grow to $\sqrt{2/T}\approx0.0141$, and both actions enter the
+regularizer with weight
+$\lambda_2=1/r_{h,2}+r_{h,2}\widehat p_1(e_1)\approx70.74$.
+
+\emph{The plan of episode 2.} Since $e_1$ is a forced move after $\mathsf L$
+and heads, $q(e_1)=q(\mathsf L)=m$, and the objective is
+$F_2=\widetilde\ell_1(e_1)m+2\lambda_2 B_c(m,\frac12)$. Its minimizer
+satisfies $\ln\frac{m+c}{1/2+c}=-\widetilde\ell_1(e_1)/(2\lambda_2)$,
+which gives $q_2(\mathsf L)\approx0.4932$. One loss lowers the probability
+of $\mathsf L$ by about $0.68$ percentage points.
+
+\emph{Episode 2.} Suppose the player takes $\mathsf L$ again and the coin
+shows tails. At stage one, $\mathsf L$ is visited for the second time:
+$g_2(\mathsf L)\approx0.0210$, $\widehat p_2(\mathsf L)\approx1.945$ and
+$n_3(\mathsf L)\approx3.893$. At stage two, $e_2$ is a new action, the count
+$V_2$ rises to two and the scale to $\sqrt{3/T}\approx0.0173$. The weight of
+$e_1$ changes from $70.74$ to $57.77$ although $e_1$ was not sampled: the
+first term $1/r$ of the weight decreases. This is a negative increment
+$\Delta\lambda_2(e_1)$, which the proximal form of the objective handles
+without difficulty. With pooling (Proposition~\ref{prop:pool}) the actions
+$e_1$ and $e_2$ share the label $(2,\mathsf L)$: the scale stays at
+$\sqrt{2/T}$ and the second observation updates the same estimate as the
+first, $n_3(2,\mathsf L)\approx3.893$.
+
+\paragraph{A deterministic game.}
+In the continue-or-exit game of Section~\ref{sec:separation} with $H=3$ and
+$\Delta=\frac12$ we have $I\approx17.59$ and $g_1\approx0.0135$. Suppose that
+in the first episode the player, playing uniformly, continues at $x_1$ and
+exits at $x_2$; it then has a forced move at stage three, where it pays
+$\Delta$. The three sampled actions have masses $\frac12$, $\frac14$ and
+$\frac14$, so their reach estimates are $1/(\frac12+g_1)\approx1.947$ and
+$1/(\frac14+g_1)\approx3.795$ twice, and the estimated loss of the forced move is
+$\Delta\cdot3.795\approx1.897$. Neither chance nor an opponent intervenes, so
+every reach equals one. Each count estimates the number of past episodes,
+with a downward bias from the offset. The forced
+move carries the mass of the exit at $x_2$. In the next plan this mass,
+which is tied to two weights of about $70.76$ each, decreases from $\frac14$ to
+$0.2467$, and the mass of continuing at $x_2$ increases to $0.2533$. The mass
+of continuing at $x_1$ stays at $\frac12$. In this update the unsampled
+continuation at $x_2$ has zero weight and can absorb the entire decrease
+in the mass of the exit. This lets both the entering mass and the exit
+mass attain their separate minima. The
+information set $x_3$ has not been visited, and the plan splits the mass
+that arrives there equally.

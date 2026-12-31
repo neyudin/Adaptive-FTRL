@@ -1,0 +1,349 @@
+\begin{abstract}
+We study two-player zero-sum extensive-form games in which neither player knows the tree and each sees only its own trajectory and rewards. We propose depth-adaptive FTRL, which sets learning rates from estimated reach probabilities and the number of distinct actions sampled at each stage. For $H$ stages, rewards in $[0,1]$ per stage and $C$ actions across both players' information sets, it finds an $\varepsilon$-Nash equilibrium with high probability in $\widetilde O(HC/\varepsilon^2)$ episodes, matching the known-tree rate. On a family of deterministic games, Adaptive FTRL with a uniform reference needs $\Omega(H^2C/\varepsilon^2)$ episodes. For small $\varepsilon$, the minimax rate for a given action profile is $\max_{h\in\{1,\dots,H\}}(A_h-1)(H-h+1)^2/\varepsilon^2$ up to logarithmic factors, where $A_h$ is the larger of the two players' action counts at stage $h$, and only the last stage counts for a terminal payoff. With the prescribed parameters, our method attains smaller mean Nash gaps than the earlier unknown-tree methods on Kuhn poker, Leduc poker and Liar's dice at $10^5$, $10^6$ and $10^7$ episodes.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A poker player sees how a hand ended, but not what would have happened after a different bet. Can two players who learn only from such outcomes reach equilibrium play, and how many hands do they need if nobody has shown them the game tree?
+
+We study this question for two-player zero-sum extensive-form games with perfect recall. One play of the game, an \emph{episode}, has $H$ stages and pays a reward in $[0,1]$ at each stage. One player maximizes the expected total reward and the other minimizes it. After an episode each player knows only its own trajectory: the information sets it visited, the actions that were available there, the actions it took and the rewards. This is \emph{bandit feedback}. In the \emph{unknown-tree} setting the players start without any description of the game, and information sets and menus are revealed only when they are visited. The quality of a pair of strategies is its \emph{Nash gap}, the sum of what each player could gain by deviating unilaterally. We ask how many episodes are needed until the gap is at most $\varepsilon$ with probability at least $1-\delta$.
+
+\paragraph{Known and unknown trees.}
+Let $C=C_X+C_Y$ count the actions of the two players, an action being counted once at every information set where it is available. When the tree is known, Balanced FTRL needs $\widetilde O(HC/\varepsilon^2)$ episodes, a worst-case optimal rate when $C$ is sufficiently large relative to $H$ \citep{fiegel23}. Its regularizer is built from the shape of the tree: for every information set it uses the number of actions in the subtree below. Without the tree this construction is unavailable. The best previous method for unknown trees, Adaptive FTRL \citep{fiegel23}, needs $\widetilde O(H^2C/\varepsilon^2)$ episodes, and its authors ask whether the extra factor $H$ can be saved. Table~\ref{tab:rates} lists the known rates.
+
+\paragraph{This paper.}
+We save this factor of $H$ with depth-adaptive FTRL (\ours{}), which attains $\widetilde O(HC/\varepsilon^2)$ without prior knowledge of the tree, and we show that Adaptive FTRL with a uniform reference needs $\Omega(H^2C/\varepsilon^2)$ episodes on a family of deterministic games, even if its rates are changed by constant factors. The analysis also leads to a finer description of what makes a game hard to learn from bandit feedback.
+
+\begin{table*}[t]
+\centering\small
+\caption{Episodes needed for an $\varepsilon$-Nash equilibrium with high probability, up to logarithmic factors, for small $\varepsilon$. Each of the $H$ stages pays a reward in $[0,1]$. The players have $X,Y$ information sets and $C=C_X+C_Y$ actions in total, with $A_{i,h}$ actions for player $i\in\{X,Y\}$ at stage $h\in[H]=\{1,\dots,H\}$. The third column lists inputs beyond $H$, the budget and confidence. Earlier rates follow \citet[Table~1]{fiegel23}, with fixed menu sizes for IXOMD. The total-action lower bound here assumes $C\ge4H$ (Appendix~\ref{app:caps}).}\label{tab:rates}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllc@{}}
+\toprule
+Method & Reference & Must know & Episodes\\
+\midrule
+IXOMD & \citet{kozuno21} & menu size & $H^2(X\,C_X+Y\,C_Y)/\varepsilon^2$\\
+Balanced OMD & \citet{bai22} & the tree & $H^3C/\varepsilon^2$\\
+Balanced FTRL & \citet{fiegel23} & the tree & $HC/\varepsilon^2$\\
+Adaptive FTRL & \citet{fiegel23} & number of actions & $H^2C/\varepsilon^2$\\
+\quad on the game of Figure~\ref{fig:hard}(b) & \textbf{this paper}, Theorem~\ref{thm:comb} & & at least $H^2C/\varepsilon^2$\\
+\midrule
+\ours{} & \textbf{this paper}, Corollary~\ref{cor:hc} & nothing & $HC/\varepsilon^2$\\
+\quad refined bound & \textbf{this paper}, Theorem~\ref{thm:regret} & & $\bigl(\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}\sqrt{A_{i,h}}\bigr)^2/\varepsilon^2$\\
+\midrule
+Lower bound, at most $C$ actions & \citet{fiegel23} & & $HC/\varepsilon^2$\\
+Lower bound, $A_{i,h}$ actions per stage & \textbf{this paper}, Theorem~\ref{thm:profile} & & $\max\limits_{\substack{i\in\{X,Y\}\\h\in[H]}}(A_{i,h}-1)(H-h+1)^2/\varepsilon^2$\\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\subsection{Main Ideas}\label{sec:ideas}
+
+\paragraph{Balance against observed reach, not against the tree.}
+An action $e$ is sampled with probability $q(e)\,p(e)$: the mass $q(e)$ that the player's plan puts on it, times the \emph{reach} $p(e)$, the probability that chance and the opponent lead the player to its information set. For $q(e)>0$, dividing the sampled loss by $q(e)$ gives an unbiased estimate whose second moment can be as large as $p(e)/q(e)$. This favors smaller steps for actions reached often. Balanced methods read a proxy for the reach off the tree. We estimate the cumulative reach $n_t(e)$ of every sampled action from the same episodes and use the learning rate
+\[
+ \eta_t(e)=\frac{r}{1+r^2\,n_t(e)},
+\]
+where $r$ is a scale common to the stage. The rate lies between $r/2$ and $r$ while $r^2n_t(e)\le1$. Above this threshold it is within a factor of two of $1/(r\,n_t(e))$.
+
+\paragraph{One scale per stage, set by what has been sampled.}
+The right scale for a stage with $A$ actions is $\sqrt{A/T}$, but $A$ is unknown. We use $r_{h,t}=\sqrt{(1+V_h(t))/T}$, where $V_h(t)$ is the number of distinct actions sampled so far at stage $h$. Because the scale grows during learning, each new piece of regularization is a divergence centered at the plan just played, so that a larger scale never penalizes that plan.
+
+\paragraph{A decision costs its remaining horizon squared.}
+The two games of Figure~\ref{fig:hard}(a) have the same number of actions. In the first the player chooses between two actions at the first stage and one random outcome is paid at every stage; in the second it chooses among $H+1$ actions at the last stage. The first needs about $H^2/\varepsilon^2$ episodes and the second about $H/\varepsilon^2$: a choice with $d$ stages to go can change the total reward by $d$, while an episode still gives one sample. By Theorem~\ref{thm:profile}, the worst case over games with $A_{i,h}$ actions at stage $h$ is governed by $\max_{i\in\{X,Y\},\,h\in[H]}(A_{i,h}-1)(H-h+1)^2$, where $[H]=\{1,\dots,H\}$, and \ours{} attains it without knowing the counts.
+
+\paragraph{Coupling rates along a path costs a factor $H$.}
+Adaptive FTRL penalizes, at every information set, the departure of the local action distribution from uniform, with a rate tied to all information sets below. Along $H$ consecutive decisions these penalties add up. Theorem~\ref{thm:comb} turns this into a lower bound of $\Omega(H^2C/\varepsilon^2)$ episodes on the deterministic game of Figure~\ref{fig:hard}(b), for all rates up to constant multiples of the prescribed ones.
+
+\paragraph{Contributions.}
+(i) The method \ours{} (Algorithm~\ref{alg:player}), whose only inputs are $H$, $T$ and $\delta$. (ii) Theorem~\ref{thm:regret}: the regret of each player is at most $22I\sum_{h=1}^{H}\sqrt{TV_h}+25I^2\sum_{h=1}^{H}V_h$, where $V_h$ counts the actions sampled at stage $h$ and $I=O(\ln(HT/\delta))$ with the natural logarithm $\ln$; hence $\widetilde O(HC/\varepsilon^2)$ episodes suffice (Corollary~\ref{cor:hc}). (iii) The minimax complexity for prescribed per-stage action counts (Theorem~\ref{thm:profile}) and for terminal payoffs (Corollary~\ref{cor:terminal}). (iv) A lower bound for Adaptive FTRL (Theorem~\ref{thm:comb}). (v) A Newton method with linear cost per iteration for bounded menus (Section~\ref{sec:implementation}) and experiments on synthetic families and card games (Section~\ref{sec:experiments}).
+
+\subsection{Related Work}\label{sec:related}
+
+Counterfactual regret minimization \citep{zinkevich07,lanctot09} underlies the strongest poker programs \citep{bowling15,moravcik17,brown18}, and first-order methods on the sequence form \citep{vonstengel96,koller96} rely on dilated regularizers \citep{hoda10,kroer20,farina21dgf,fan24,soleymani26}. These methods traverse the tree or receive full loss vectors. With trajectory feedback, \citet{farina20} and \citet{farinaBLO21} obtained sublinear regret, and \citet{farina21} did so when the decision problem is revealed during play. \citet{kozuno21} gave the first high-probability $\widetilde O(1/\sqrt T)$ rate, using implicit exploration \citep{kocak14,neu15}. Balanced exploration, which uses the tree, led to the rates of \citet{bai22} and to the optimal rate of \citet{fiegel23}. Other work treats correlated equilibria \citep{song22}, local updates \citep{fiegel24} and last-iterate guarantees \citep{cai23,zhao25,fiegel25,fiegel26}. None of these removes the factor $H$ for unknown trees. Our lower bounds combine the change-of-measure argument for bandits \citep{auer02,kaufmann16} with one uncertain outcome that is paid at all remaining stages, as in \citet{fiegel23} and in hard instances for Markov decision processes and Markov games \citep{azar13,bai20,sidford20,domingues21,jin21,liu21}. Appendix~\ref{app:related} gives a longer discussion.
+
+\section{Setting}\label{sec:model}
+
+\subsection{Games and Feedback}
+
+\begin{definition}[Game]\label{def:game}
+A finite game tree has two players, $X$ and $Y$, and $H$ stages. At stage $h\in[H]$ each player $i\in\{X,Y\}$ observes an \emph{information set} $x$ and its \emph{menu} $\mathcal A(x)$ of legal actions, and both players act simultaneously. Given the history and both actions, chance determines the reward $R_h\in[0,1]$ and the next node. The initial state can also be random. Chance uses the same conditional laws and fresh randomness in each episode. Under \emph{perfect recall}, all histories leading to $x$ have the same sequence of that player's earlier information sets and actions.
+\end{definition}
+
+Player $X$ maximizes the expected total reward $\sum_{h=1}^{H}R_h$ and player $Y$ minimizes it; their stage losses are $1-R_h$ and $R_h$. A menu with one action is a \emph{forced move}. Turn-based games fit the definition by giving the inactive player forced moves, and shorter plays are completed with forced moves and zero rewards. Throughout, $\ln$ is the natural logarithm, $\log_2$ the logarithm to base two and $\exp$ the exponential function.
+
+\begin{definition}[Bandit feedback in an unknown tree]\label{def:feedback}
+Before learning, the players know $H$, the number of episodes $T$ and a failure probability $\delta\in(0,1)$, and nothing else about the game. In each episode a player observes, at every stage, its information set $x$ and the menu $\mathcal A(x)$, chooses an action, and at the end of the episode receives its stage losses. Names of information sets and actions persist across visits. The opponent's trajectory and chance draws are private.
+\end{definition}
+
+\subsection{Plans, Masses and Reach}
+
+Fix a player and let $\mathcal X$ be its set of information sets. An \emph{action coordinate} is a pair $e=(x,a)$ with $x\in\mathcal X$ and $a\in\mathcal A(x)$; we simply say \emph{action}. The letter $e$ always denotes an action and never the base of $\exp$. Let $\mathcal E_{h}$ be the set of actions at stage $h$ that are reachable under some pair of strategies, $\mathcal E=\bigcup_{h=1}^{H}\mathcal E_h$, and $A_{i,h}=|\mathcal E_h|$ for player $i$, so that $C=\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}A_{i,h}$. A behavioral strategy $\pi$ gives the probability $\pi^x(a)$ of $a$ at $x$. By perfect recall, $x$ determines the player's earlier actions; the \emph{realization mass} $q(e)$ is the product of the player's action probabilities along this sequence, including $\pi^x(a)$. Write $\operatorname{par}(x)$ for the action that immediately precedes $x$, with $q(\operatorname{par}(x))=1$ if there is none. The vector $q$ is a \emph{realization plan}; the set $Q$ of all plans is the polytope \citep{vonstengel96} of vectors with, for all $x\in\mathcal X$ and $a\in\mathcal A(x)$,
+\begin{equation}\label{eq:flow}
+ q(x,a)\ge0,\qquad\sum_{a\in\mathcal A(x)}q(x,a)=q(\operatorname{par}(x)).
+\end{equation}
+For positive parent mass, division by it recovers $\pi^x(a)$. At zero mass we use uniform play.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_mass.pdf}
+\caption{Mass and reach. The player chooses $\mathsf L$ with probability $0.6$; after $\mathsf L$ a fair coin gives a private signal, and stage two has only forced moves $e_1,e_2,e_3$. Both $e_1$ and $e_2$ carry the mass of $\mathsf L$, while chance sends half of the plays of $\mathsf L$ to each.}\label{fig:mass}
+\end{figure}
+
+In episode $t$, condition on the past and on both players' current strategies. For $e=(x,a)$ let the \emph{reach} $p_t(e)$ be the probability of arriving at $x$ if the player takes all actions leading to $x$ with certainty; it accounts for chance and the opponent only. Let $\ell_t(e)$ be $p_t(e)$ times the conditional expected stage loss of $a$ at $x$, with $\ell_t(e)=0$ if $p_t(e)=0$. Under any plan $q$, action $e$ is sampled with probability $q(e)p_t(e)$ and contributes $q(e)\ell_t(e)$ to the expected loss, and exactly one action is sampled per stage:
+\begin{equation}\label{eq:mass}
+ 0\le\ell_t(e)\le p_t(e)\le1,\qquad\sum_{e\in\mathcal E_h}q(e)\,p_t(e)=1 .
+\end{equation}
+In Figure~\ref{fig:mass}, $q(e_1)=0.6$ and $p_t(e_1)=\tfrac12$.
+
+\subsection{Nash Gap and Regret}
+
+Let $J(q_X,q_Y)$ be the expected total reward; it is linear in each plan.
+
+\begin{definition}[Nash gap and $(\varepsilon,\delta)$-learning]\label{def:gap}
+The Nash gap of a pair of plans is
+\[
+ \Gap(q_X,q_Y)=\max_{u\in Q_X}J(u,q_Y)-\min_{v\in Q_Y}J(q_X,v)\ \ge0 .
+\]
+A learning rule with budget $T$ is $(\varepsilon,\delta)$-correct on a game if the pair it returns after $T$ episodes satisfies $\Pr\{\Gap\le\varepsilon\}\ge1-\delta$.
+\end{definition}
+
+Let $q_{i,t}$ be the plan of player $i$ in episode $t$ and $\ell_{i,t}$ its loss vector from~\eqref{eq:mass}. The \emph{regret} of player $i$ is
+\[
+ \Reg_i(T)=\max_{u\in Q_i}\sum_{t=1}^T\langle q_{i,t}-u,\ell_{i,t}\rangle .
+\]
+The opponent may adapt to earlier episodes. In self-play both players learn from the same episodes, and for the averages $\bar q_i=\frac1T\sum_{t=1}^{T}q_{i,t}$ linearity gives
+\begin{equation}\label{eq:online-to-batch}
+ T\,\Gap(\bar q_X,\bar q_Y)=\Reg_X(T)+\Reg_Y(T).
+\end{equation}
+Each player can play $\bar q_i$ by drawing one of its $T$ plans uniformly and using it for a whole episode \citep{kuhn53}.
+
+\section{Depth-Adaptive FTRL}\label{sec:alg}
+
+We describe the update of one player and omit its index.
+
+\subsection{Estimates from One Episode}\label{sec:estimates}
+
+Let $Y_t(e)\in\{0,1\}$ indicate that $e$ is sampled in episode $t$, and let $z_t(e)\in[0,1]$ be the stage loss observed there, or zero off the path. When $q_t(e)>0$, the ratio $Y_t(e)/q_t(e)$ estimates the reach $p_t(e)$ without bias but can have high variance. \emph{Implicit exploration} \citep{kocak14,neu15} adds an offset $g_t(e)>0$ to the denominator:
+\begin{equation}\label{eq:estimates}
+ \widehat p_t(e)=\frac{Y_t(e)}{q_t(e)+g_t(e)},\qquad
+ \widetilde\ell_t(e)=z_t(e)\,\widehat p_t(e).
+\end{equation}
+Before episode $t$ the player holds the cumulative estimates
+\[
+ n_t(e)=\sum_{s=1}^{t-1}\widehat p_s(e),\qquad G_t(e)=\sum_{s=1}^{t-1}\widetilde\ell_s(e),
+\]
+of the reach and of the loss of every action it has sampled.
+
+\subsection{Scales, Rates and Offsets}
+
+Let $V_h(t)$ be the number of distinct actions sampled at stage $h$ before episode $t$. Only the action taken counts, even though the whole menu is visible. With the confidence factor
+\begin{equation}\label{eq:I}
+ I=\ln\frac{4HT\log_2(8+28T)}{\delta},
+\end{equation}
+the scale of stage $h$, the learning rate of an action $e$ at that stage and its offset are
+\begin{align}
+ r_{h,t}&=\sqrt{\frac{1+V_h(t)}{T}},\label{eq:scale}\\
+ \eta_t(e)&=\frac{r_{h,t}}{1+r_{h,t}^2\,n_t(e)},\label{eq:rate}\\
+ g_t(e)&=\bigl(\kappa+2I\,r_{h,t}\bigr)\,\eta_t(e),\label{eq:offset}
+\end{align}
+where $\kappa>0$ controls exploration. We use $\kappa=1$. At a fixed scale $r_{h,t}$ the rate equals $r_{h,t}$ at $n_t(e)=0$ and decreases as $n_t(e)$ grows. The product $r_{h,t}^2n_t(e)$ compares $n_t(e)$ with the balanced share $T/(1+V_h(t))$. The offset is proportional to the rate, as in the bandit case. The term $2I r_{h,t}$ helps control the reach estimates after the first visit (Appendix~\ref{app:regret}).
+
+\subsection{Objective and Algorithm}
+
+An action enters the regularizer when it is first sampled. Its weight is the inverse rate,
+\begin{equation}\label{eq:weights}
+ \lambda_t(e)=\frac{\ind\{n_t(e)>0\}}{\eta_t(e)} .
+\end{equation}
+To measure the cost of moving mass from $v$ to $u$ we use the shifted entropy divergence
+\[
+ B_c(u,v)=(u+c)\ln\frac{u+c}{v+c}-u+v,\qquad c=\frac{4I}{9T},
+\]
+which is nonnegative, vanishes at $u=v$ and has a finite derivative at $u=0$. Let $\Delta\lambda_s(e)=\lambda_{s+1}(e)-\lambda_s(e)$. At the start of episode $t$ the player minimizes over $q\in Q$
+\begin{equation}\label{eq:objective}
+ F_t(q)=\langle q,G_t\rangle+\sum_{s=1}^{t-1}\sum_{e\in\mathcal E}\Delta\lambda_s(e)\,B_c\bigl(q(e),q_s(e)\bigr).
+\end{equation}
+Every increment of regularization is centered at the plan $q_s$ that was played when it was added. The increments can have either sign, but they telescope. Thus $F_t$ is the sum of an affine function and $\sum_{e\in\mathcal E}\lambda_t(e)(q(e)+c)\ln(q(e)+c)$ and is convex on~\eqref{eq:flow}. Algorithm~\ref{alg:player} states the method and Figure~\ref{fig:flow} shows one episode.
+
+\begin{algorithm}[t]
+\caption{Depth-adaptive FTRL (\ours{}) for one player}\label{alg:player}
+\begin{algorithmic}[1]
+\REQUIRE stages $H$, budget $T$, failure probability $\delta$
+\STATE \textbf{Initialize:} empty record; $n\equiv0$, $G\equiv0$, $\lambda\equiv0$; $V_h=0$ for all $h\in[H]$
+\FOR{episode $t=1,\dots,T$}
+\STATE \textit{Plan.} $q_t\leftarrow\arg\min_{q\in Q}F_t(q)$ on the recorded tree \hfill(Section~\ref{sec:implementation})
+\STATE \textit{Play.} At a recorded information set play $q_t$; at a new one play uniformly and record it with its menu
+\FOR{each stage $h$, sampled action $e$, loss $z$}
+\STATE compute $r_{h,t}$, $\eta_t(e)$, $g_t(e)$ by \eqref{eq:scale}--\eqref{eq:offset}
+\STATE $\widehat p\leftarrow1/(q_t(e)+g_t(e))$
+\STATE $n(e)\leftarrow n(e)+\widehat p$;\quad $G(e)\leftarrow G(e)+z\,\widehat p$
+\STATE \textbf{if} $e$ is sampled for the first time \textbf{then} $V_h\leftarrow V_h+1$
+\ENDFOR
+\STATE \textit{Regularize.} For every action whose weight \eqref{eq:weights} changed (the sampled actions, and all sampled actions of a stage whose count $V_h$ grew), add $\Delta\lambda_t(e)\,B_c(q(e),q_t(e))$ to the objective
+\ENDFOR
+\STATE \textbf{return} $\bar q=\frac1T\sum_{t=1}^Tq_t$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_flow.pdf}
+\caption{One episode of \ours{} for one player. The shaded box lists what is kept between episodes. Statistics are attached to sampled actions only, so the player never needs a part of the tree that it has not visited.}\label{fig:flow}
+\end{figure*}
+
+\paragraph{The recorded tree suffices.}
+Every recorded information set has its predecessors on record. Actions that were never sampled have zero loss estimate and zero weight, so a plan on the recorded part extends to the rest of the tree by uniform play without changing the objective. Remaining ties are broken by splitting mass equally among unsampled actions of a menu.
+
+\paragraph{Forced moves and terminal payoffs.}
+Two refinements use structure that is visible to the player. First, a forced move repeats the mass of the last \emph{strategic} action before it, the last action chosen from a menu of at least two actions. Forced actions at a stage that follow the same strategic action can therefore share one estimate and one weight, even if private signals separate them (\emph{pooling}, Proposition~\ref{prop:pool}). Second, if the players know that only the reward of the last stage varies, as in most card games, they apply the update to the last stage alone (Corollary~\ref{cor:terminal}). Both variants keep the constraints~\eqref{eq:flow} at every stage.
+
+\section{Guarantees}\label{sec:bounds}
+
+\subsection{Regret and Episode Complexity}
+
+\begin{theorem}[Regret of \ours{}]\label{thm:regret}
+Let $V_{i,h}$ be the number of distinct actions sampled by player $i$ at stage $h$ during $T$ episodes of self-play, and let $I$ be as in~\eqref{eq:I}. With probability at least $1-\delta$, simultaneously for both players,
+\begin{equation}\label{eq:reg}
+ \Reg_i(T)\le22\,I\sum_{h=1}^H\sqrt{T\,V_{i,h}}+25\,I^2\sum_{h=1}^HV_{i,h},
+\end{equation}
+and consequently
+\begin{equation}\label{eq:gap}
+ \Gap(\bar q_X,\bar q_Y)\le\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}\Bigl(\frac{22\,I}{\sqrt T}\sqrt{V_{i,h}}+\frac{25\,I^2}{T}V_{i,h}\Bigr).
+\end{equation}
+The bound~\eqref{eq:reg} holds for each player against an arbitrary adaptive opponent.
+\end{theorem}
+
+At stage $h$ the second term is smaller than the first when $T\ge2I^2V_{i,h}$ and $V_{i,h}>0$. It never exceeds $25I^2\sqrt{TV_{i,h}}$ since $V_{i,h}\le T$. Since $V_{i,h}\le\min\{A_{i,h},T\}$, the bound adapts to the part of the tree that play reaches. Stages before a player's first choice can be dropped from both sums (Corollary~\ref{cor:strategic}). Appendix~\ref{app:regret} proves a version with explicit dependence on $\kappa$ (Proposition~\ref{apd:general}); with $\kappa=\sqrt I$ the leading coefficient becomes $O(\sqrt I\ln(1+T))$, giving linear dependence on $\ln(1/\delta)$ up to iterated logarithms (Corollary~\ref{cor:confidence}).
+
+\begin{corollary}[Unknown trees at the known-tree rate]\label{cor:hc}
+For every $\varepsilon\in(0,H]$, \ours{} is $(\varepsilon,\delta)$-correct on every game with $C$ actions whenever
+\[
+ T\ \ge\ \frac{4000\,I^2\,HC}{\varepsilon^2}.
+\]
+\end{corollary}
+\begin{proof}
+There are $2H$ pairs $(i,h)$, so the Cauchy--Schwarz inequality gives $\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}\sqrt{V_{i,h}}\le\sqrt{2HC}$, and $\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}V_{i,h}\le C$. Under the stated condition the first part of~\eqref{eq:gap} is at most $22\sqrt{2}\,\varepsilon/\sqrt{4000}=22\varepsilon/\sqrt{2000}<\varepsilon/2$, because $44^2=1936<2000$, and the second part is at most $25\varepsilon^2/(4000H)\le\varepsilon/160$, because $\varepsilon\le H$.
+\end{proof}
+
+When every menu has at least two actions, perfect recall gives $A_{i,h+1}\ge2A_{i,h}$, the sum of square roots is geometric, and $\widetilde O(C/\varepsilon^2)$ episodes suffice (Corollary~\ref{cor:branch}).
+
+\subsection{Minimax Complexity by Depth Profile}
+
+Perfect recall makes $A_{i,h}$ nondecreasing in $h$: after completion with forced moves, different actions have different continuations. We therefore describe a class of games by nondecreasing integer bounds.
+
+\begin{definition}[Profile class and minimax complexity]\label{def:class}
+For $\boldsymbol a=(a_{i,h})$ with $1\le a_{i,1}\le\dots\le a_{i,H}$, let $\mathcal G(\boldsymbol a)$ be the set of games with $A_{i,h}\le a_{i,h}$ for all $i\in\{X,Y\}$ and $h\in[H]$. The minimax episode complexity $N^*_{\boldsymbol a}(\varepsilon,\delta)$ is the smallest budget $T$ for which some learning rule is $(\varepsilon,\delta)$-correct on every game of $\mathcal G(\boldsymbol a)$. With $d_h=H-h+1$ the number of stages from $h$ on, put
+\begin{equation}\label{eq:profile-scale}
+ \Phi(\boldsymbol a)=\max_{i\in\{X,Y\},\,h\in[H]}\,(a_{i,h}-1)\,d_h^2 ,
+\end{equation}
+and let $h_*$ be the earliest stage attaining the maximum.
+\end{definition}
+
+\begin{theorem}[Minimax episode complexity]\label{thm:profile}
+Suppose that $\Phi(\boldsymbol a)>0$. For $0<\delta\le\frac18$ and $0<\varepsilon\le d_{h_*}/16$,
+\[
+ \frac{\Phi(\boldsymbol a)}{128\,\varepsilon^2}\ln\frac1\delta\ \le\ N^*_{\boldsymbol a}(\varepsilon,\delta)\ \le\ \widetilde O\!\Bigl(\frac{\Phi(\boldsymbol a)}{\varepsilon^2}\Bigr).
+\]
+\ours{} attains the upper bound without knowing $\boldsymbol a$ or either tree. The lower bound holds even if both trees are known to the learner, the counts are exact ($A_{i,h}=a_{i,h}$), and the players share their observations. If $\Phi(\boldsymbol a)=0$ every pair of strategies has zero gap.
+\end{theorem}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_hard.pdf}
+\caption{Hard instances. (a) Two games with $2H$ actions for the learner; shaded circles are choices, squares are chance outcomes and dashed arrows are forced moves. In the early-choice game one Bernoulli draw of the chosen arm is paid at all $H$ stages, in the late-choice game the draw of one of $H+1$ arms is paid once. (b) The continue-or-exit game of Theorem~\ref{thm:comb}: exiting at any stage costs $\Delta$ at the end, continuing through all $H$ decisions costs nothing.}\label{fig:hard}
+\end{figure*}
+
+\paragraph{Why the remaining horizon is squared.}
+Give one player $k=a_{i,h_*}$ actions at stage $h_*$ and force all other moves (Figure~\ref{fig:hard}(a)). Each action is a bandit arm: one arm pays a Bernoulli outcome with mean $\frac12+4\varepsilon/d$, $d=d_{h_*}$, the others have mean $\frac12$, and the outcome is paid at each of the $d$ remaining stages. For a minimizing player we complement the rewards. The best arm gains $4\varepsilon$ in expectation, so a gap of at most $\varepsilon$ requires probability at least $\frac34$ on it. An episode gives one sample of one arm, and detecting a shift of $4\varepsilon/d$ in a mean takes order $d^2/\varepsilon^2$ samples per arm (Appendix~\ref{app:profile}). For the upper bound, Theorem~\ref{thm:regret} and $\sqrt{V_{i,h}}\le\sqrt{2\Phi(\boldsymbol a)}/d_h$ from the first choice onward leave a harmonic sum.
+
+\begin{corollary}[Terminal payoff]\label{cor:terminal}
+Suppose the rewards before stage $H$ are known constants. For $0<\delta\le\frac18$ and $0<\varepsilon\le\frac1{16}$ the minimax episode complexity over $\mathcal G(\boldsymbol a)$ is $\widetilde\Theta(\max_{i\in\{X,Y\}}(a_{i,H}-1)/\varepsilon^2)$. It is attained by \ours{} applied to the last stage, whose regret is at most $22I\sqrt{TV_{i,H}}+25I^2V_{i,H}$ with $H=1$ in~\eqref{eq:I}.
+\end{corollary}
+
+For a terminal payoff the number of stages disappears from the rate, and only actions that can end an episode count: the early choice of Figure~\ref{fig:hard}(a) then needs $\widetilde\Theta(1/\varepsilon^2)$ episodes instead of $H^2/\varepsilon^2$.
+
+\begin{proposition}[Pooling forced moves]\label{prop:pool}
+Label an action at stage $h$ by $(h,s)$, where $s$ is the last strategic action up to and including it, and run Algorithm~\ref{alg:player} with one estimate and one weight per label, using the mass $q(s)$. Before the first choice take $s=\bot$ and $q(\bot)=1$. Then Theorem~\ref{thm:regret} holds with the number $W_{i,h}\le V_{i,h}$ of sampled labels in place of $V_{i,h}$, and Theorem~\ref{thm:profile} and Corollary~\ref{cor:terminal} hold with bounds on the numbers of labels in place of $\boldsymbol a$.
+\end{proposition}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Minimax episode complexity in four settings, for $0<\delta\le\frac18$ and small $\varepsilon$ (logarithmic factors omitted). For total budgets each player has at most $a$, respectively $b$, actions, and $K(v)=(v-H)\min\{v-H,H\}$. The last row is an upper bound.}\label{tab:settings}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcl@{}}
+\toprule
+Setting & Episodes & Result\\
+\midrule
+Stage rewards, profile $\boldsymbol a$ & $\max\limits_{\substack{i\in\{X,Y\}\\h\in[H]}}(a_{i,h}-1)d_h^2/\varepsilon^2$ & Thm.~\ref{thm:profile}\\
+Terminal payoff & $\max_{i\in\{X,Y\}}(a_{i,H}-1)/\varepsilon^2$ & Cor.~\ref{cor:terminal}\\
+Total budgets $a,b$ & $(K(a)+K(b))/\varepsilon^2$ & Thm.~\ref{thm:cap-complexity}\\
+All menus of size $\ge2$ & $C/\varepsilon^2$ & Cor.~\ref{cor:branch}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:settings} collects these rates together with those for total action budgets, whose lower bound is due to \citet{fiegel23}, and for branching trees (Appendix~\ref{app:caps}). Appendix~\ref{app:stop} gives a stopping rule for players who do not know the size of the tree.
+
+\subsection{A Lower Bound for Adaptive FTRL}\label{sec:separation}
+
+Adaptive FTRL \citep[Algorithm~2]{fiegel23} uses the estimates~\eqref{eq:estimates} with offset $\gamma/(1+n_t(e))$ and minimizes
+\[
+ \langle q,G_t\rangle+\sum_{x\in\mathcal X}\frac{q(\operatorname{par}(x))}{\eta_t(x)}\,D_{\mathrm{KL}}\bigl(\pi_q^x\,\|\,\pi^{0,x}\bigr),
+\]
+where $\pi_q^x$ is the action distribution of $q$ at $x$ and $\pi^{0,x}$ a reference, here uniform. The local rate $\eta_t(x)$ is a base rate $\eta$ divided by one plus the largest average of $n_t$ over a menu at $x$ or at any information set below $x$. Theorem~5.1 of \citet{fiegel23} prescribes, for a player with $A$ actions and $\iota=\ln(3AT/\delta_0)$, $v=1+\log_2(1+T)$,
+\[
+ \eta_0=2\sqrt{\frac{\iota T}{vA}},\qquad\gamma_0=\sqrt{\frac{2\iota HT}{vA}} .
+\]
+
+\paragraph{The continue-or-exit game.}
+At each of $H$ stages the row player chooses between continuing and exiting, until its first exit; afterwards it has only forced moves and remembers the exit stage (Figure~\ref{fig:hard}(b)). Continuing to the end costs nothing, an exit costs $\Delta$ at stage $H$, and the column player has one strategy. The row player has $A_0=H(H+3)/2$ actions; to reach any $A\ge A_0$, the last move after an exit at stage one is given $A-A_0$ additional actions with the same loss.
+
+\begin{theorem}[Adaptive FTRL needs $H^2C/\varepsilon^2$ episodes]\label{thm:comb}
+Fix $\delta_0\in(0,1)$ and $M,N>0$. There are $c_0>0$ and $H_0$, depending only on $\delta_0,M,N$, such that for every $H\ge H_0$, $A\ge A_0$ and $0<\varepsilon\le\frac1{16}$ and integer $1\le T\le c_0H^2A/\varepsilon^2$, Adaptive FTRL with the uniform reference and any base parameters $0<\eta\le M\eta_0$, $0<\gamma\le N\gamma_0$ satisfies, in the game above with $\Delta=16\varepsilon$,
+\[
+ \Pr\bigl\{\Gap(\bar q_X,\bar q_Y)\ge2\varepsilon\bigr\}\ge\tfrac34.
+\]
+\end{theorem}
+
+Since $C=A+H$, Adaptive FTRL needs $\Omega(H^2C/\varepsilon^2)$ episodes on this family. At $A=A_0$ this is $\Omega(H^4/\varepsilon^2)$, whereas \ours{} needs $\widetilde O(H^3/\varepsilon^2)$ episodes in its general form and $\widetilde O(H/\varepsilon^2)$ in its terminal form.
+
+\paragraph{Where the factor $H$ comes from.}
+The uniform plan reaches the end with probability $2^{-H}$. A plan that continues to the end with probability at least $\frac12$ pays a relative entropy of at least $(H/2-1)\ln2$, summed over the path, before the inverse rates are applied, whereas the uniform plan pays only its estimated loss. Frequent continuation raises all inverse rates on the path to order $T/\eta$, which makes the path more expensive than uniform play as long as $\eta\Delta\le H/2048$ (Appendix~\ref{app:published-lower}).
+
+\subsection{Proof Idea for Theorem~\ref{thm:regret}}\label{sec:sketch}
+
+The regret splits into the regret on the estimated losses, the loss removed by the offsets, the estimation error of the comparator and a martingale term. For the first, the stability of an update at $e$ costs at most $\widehat p_t(e)\,\eta_{t+1}(e)/2$, which sums to $\sqrt{T/j}$ times a logarithm over the visits to the $j$th sampled action of a stage, and to order $\sqrt{TV_h}$ over $j\in[V_h]$. The penalty of a comparator $u$ at stage $h$ depends on $\sum_{e\in\mathcal E_h:\,n_{T+1}(e)>0}u(e)/\eta_{T+1}(e)$. With $r=r_{h,T+1}$ this sum is at most $V_h/r+r\sum_{e\in\mathcal E_h}u(e)\,n_{T+1}(e)$. By~\eqref{eq:mass} the true cumulative reaches satisfy $\sum_{e\in\mathcal E_h}u(e)\sum_{t=1}^{T}p_t(e)=T$ for \emph{every} plan $u$, so if $n$ tracks the reach, the penalty is of order $V_h/r+rT\approx\sqrt{TV_h}$. The main work is to show $n_t(e)\le2\sum_{s=1}^{t-1}p_s(e)+O(I\sqrt{T/j})$ for all sampled actions at once. Which action is discovered at a first visit depends on the draw of that episode, so we condition on the first visit and run a supermartingale argument from there.
+
+\section{Implementation}\label{sec:implementation}
+
+By~\eqref{eq:objective}, the plan $q_t$ minimizes
+\begin{equation}\label{eq:subproblem}
+ \sum_{e\in\mathcal E}\Bigl(\alpha_t(e)\,q(e)+\lambda_t(e)\,(q(e)+c)\ln(q(e)+c)\Bigr)
+\end{equation}
+over the plans of the recorded tree, where $\alpha_t(e)=G_t(e)-\lambda_t(e)-\sum_{s=1}^{t-1}\Delta\lambda_s(e)\ln(q_s(e)+c)$. Three numbers per sampled action, $\alpha_t(e)$, $\lambda_t(e)$ and $n_t(e)$, summarize the history. The Hessian is diagonal and the flow constraints link each menu to one parent action.
+
+\paragraph{A Newton step in two passes.}
+A leaf-to-root pass computes the marginal costs and curvatures of the quadratic model. With positive effective curvatures $\chi_a$ and no active bounds, a menu $\mathcal A(x)$ with marginal costs $\mu_a$ passes the curvature $\kappa_x=1/\sum_{a\in\mathcal A(x)}\chi_a^{-1}$ and the price $\nu_x=\kappa_x\sum_{a\in\mathcal A(x)}\mu_a/\chi_a$ to its parent. A root-to-leaf pass distributes each change in parent mass among the actions of the menu. We handle local bounds by water filling. For bounded menu sizes the two passes take linear time in the number of recorded actions (Appendix~\ref{app:solver}).
+
+\paragraph{Certificate and warm start.}
+The first pass also gives the Frank--Wolfe gap $\max_{v\in Q}\langle\nabla F_t(q),q-v\rangle$, which enters the regret additively (Appendix~\ref{app:approx}). We target $10^{-7}$ and start each solve from the preceding plan. Only the component of the sampled path needs an update unless the episode changes a stage's scale. Table~\ref{tab:timing} reports the iteration counts.
+
+\section{Experiments}\label{sec:experiments}
+
+\input{sec_experiments}
+
+\section{Discussion and Future Work}\label{sec:discussion}
+
+\paragraph{Limitations.}
+\ours{} takes the budget $T$ as an input; restarts on a doubling schedule with the stopping test of Appendix~\ref{app:stop} remove this requirement at the cost of restarting and one public bit per player per epoch. Its update solves a global convex program, whereas Adaptive FTRL and IXOMD update along the sampled path, and whether a path update can attain the rate of Theorem~\ref{thm:profile} is open. Theorem~\ref{thm:comb} covers a uniform reference and constant-factor changes of the prescribed rates; multipliers that grow with $H$ remain open.
+
+\paragraph{Adaptive implementations.}
+The rates adapt to the number of sampled actions and to their reach. Natural next steps are rates that also adapt to the observed losses, so that stages with constant losses cost nothing without being declared, an anytime version, and inexact Newton steps near the sampled path.
+
+\paragraph{Sequential games in machine learning.}
+Nash learning from human feedback, debate protocols and sequential adversarial training are zero-sum games seen only along sampled trajectories, with a terminal payoff: the regime of Corollary~\ref{cor:terminal}. Appendix~\ref{app:ml} discusses what is needed to use it there.
+
+\section*{Impact Statement}
+This paper presents work whose goal is to advance the theory of learning in games. Sample-efficient learning from private trajectories can reduce the simulation needed to approximate equilibria in large games. In applications that involve people, a small Nash gap bounds the gains from unilateral deviations; it gives no guarantee about the welfare of the participants or of third parties.
+
+\section*{AI Disclosure Statement}
+\input{ai_disclosure}

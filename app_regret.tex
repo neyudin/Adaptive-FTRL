@@ -1,0 +1,704 @@
+% ---------------------------------------------------------------------------
+\section{Proof of the Regret Bound (Theorem~\ref{thm:regret})}\label{app:regret}
+% ---------------------------------------------------------------------------
+
+The player updates its plan with estimated losses, whereas regret compares
+expected losses. The proof has four parts. Appendix~\ref{app:setup} restates the
+update for one player. Appendix~\ref{app:conc} controls the estimates of every
+action from its first visit onward. Appendix~\ref{app:ftrl} bounds the regret
+on the estimated losses, and Appendix~\ref{app:assembly} adds the estimation
+errors and proves the theorem. Appendix~\ref{app:approx} treats approximate
+minimization, and Appendix~\ref{app:variants} collects the variants used in the
+main text: stages before a player's first choice, other exploration
+parameters, terminal payoffs and pooled forced moves.
+
+\subsection{The Update for One Player}\label{app:setup}
+
+Fix a player and omit its index. Let $Q$ be its set of realization plans and
+$\mathcal E_h$ its reachable action coordinates at stage $h$ (\emph{actions} for short, as in the main text); write
+$\mathcal E=\bigcup_{h=1}^H\mathcal E_h$. Every episode samples exactly one
+action at each stage, also at a forced move.
+
+\paragraph{Filtration.}
+Let $\mathcal F_{t-1}$ contain the history through episode $t-1$ and the two
+policies chosen for episode $t$, before the random draws of that episode. The
+opponent may use the preceding episodes to select its policy. The quantities
+$p_t(e)$ and $\ell_t(e)$ of Section~\ref{sec:estimates} are
+$\mathcal F_{t-1}$-measurable, and by~\eqref{eq:mass}, for every $q\in Q$ and
+every stage $h$,
+\begin{equation}\label{apd:mass}
+ 0\le \ell_t(e)\le p_t(e)\le 1,\qquad
+ \sum_{e\in\mathcal E_h}q(e)\,p_t(e)=1 .
+\end{equation}
+For the played plan, $Y_t(e)\in\{0,1\}$ indicates that $e$ is sampled and
+$z_t(e)\in[0,1]$ is the stage loss observed there (zero if $e$ is not sampled), so
+\begin{equation}\label{apd:means}
+ \E\bigl[Y_t(e)\mid\mathcal F_{t-1}\bigr]=q_t(e)\,p_t(e),\qquad
+ \E\bigl[Y_t(e)z_t(e)\mid\mathcal F_{t-1}\bigr]=q_t(e)\,\ell_t(e).
+\end{equation}
+We write $P_s(e)=\sum_{t=1}^{s}p_t(e)$ for the cumulative reach, with
+$P_0(e)=0$. Summing the identity in~\eqref{apd:mass} over episodes gives, for
+every $q\in Q$,
+\begin{equation}\label{apd:cumreach}
+ \sum_{e\in\mathcal E_h}q(e)\,P_s(e)=s .
+\end{equation}
+
+\paragraph{Parameters.}
+Fix the budget $T\ge1$, the failure probability $\delta\in(0,1)$ and the
+exploration parameter $\kappa>0$. Recall
+\[
+ I=\ln\frac{4HT\log_2(8+28T)}{\delta},\qquad
+ c=\frac{4I}{9T},\qquad
+ r_{h,t}=\sqrt{\frac{1+V_h(t)}{T}},
+\]
+where $V_h(t)$ counts the distinct actions sampled at stage $h$ before
+episode $t$. Since one action is sampled per episode, $V_h(t)\le t-1$, hence
+\begin{equation}\label{apd:rbounds}
+ \frac1{\sqrt T}\le r_{h,t}\le 1\quad(t\le T),\qquad
+ r_{h,t}\le r_{h,t+1}\le\sqrt2\,r_{h,t},\qquad r_{h,T+1}\le\sqrt2 .
+\end{equation}
+Moreover $I\ge\ln(4\log_2 36)>3$. Indeed, $2^{41}\le36^8$ gives
+$\log_236\ge\frac{41}8$, so $4\log_236\ge\frac{41}2$, whereas
+$\exp(3)<(\frac{68}{25})^3<\frac{41}2$ because $\exp(1)<\frac{68}{25}$.
+
+\paragraph{Estimates, rates and weights.}
+For $e\in\mathcal E_h$ let $n_t(e)$ be the cumulative reach estimate, with
+$n_1(e)=0$. It is convenient to work with the inverse rate
+\[
+ \Lambda_t(e)=\frac1{\eta_t(e)}=\frac1{r_{h,t}}+r_{h,t}\,n_t(e),
+\]
+in terms of which the offset, the estimates and the regularization weight
+of~\eqref{eq:rate}--\eqref{eq:weights} read
+\begin{align*}
+ g_t(e)&=\frac{\kappa+2I\,r_{h,t}}{\Lambda_t(e)},&
+ \widehat p_t(e)&=\frac{Y_t(e)}{q_t(e)+g_t(e)},&
+ \widetilde\ell_t(e)&=z_t(e)\,\widehat p_t(e),\\
+ n_{t+1}(e)&=n_t(e)+\widehat p_t(e),&
+ \lambda_t(e)&=\ind\{n_t(e)>0\}\,\Lambda_t(e).
+\end{align*}
+All of $r_{h,t}$, $n_t(e)$, $\Lambda_t(e)$, $g_t(e)$ and $\lambda_t(e)$ are
+$\mathcal F_{t-1}$-measurable. A sampled action has
+$\widehat p_t(e)>0$, so $n_t(e)>0$ exactly when $e$ was sampled before
+episode $t$. Two elementary consequences of the definitions are used
+repeatedly:
+\begin{equation}\label{apd:gbounds}
+ g_t(e)\ \ge\ \max\Bigl\{\frac{\kappa}{\Lambda_t(e)},\ \frac{2I}{r_{h,t}^{-2}+n_t(e)}\Bigr\},
+ \qquad
+ \widehat p_t(e)\le\frac1{g_t(e)}=\frac{\Lambda_t(e)}{\kappa+2I\,r_{h,t}} .
+\end{equation}
+
+\paragraph{Objective.}
+Let $\phi(v)=(v+c)\ln(v+c)$ on $[0,1]$. Its Bregman divergence is
+$B_c(u,v)=\phi(u)-\phi(v)-\phi'(v)(u-v)=(u+c)\ln\frac{u+c}{v+c}-u+v\ge0$.
+With $\Delta\lambda_s(e)=\lambda_{s+1}(e)-\lambda_s(e)$, the plan $q_t$ minimizes
+over $Q$
+\begin{equation}\label{apd:objective}
+ F_t(q)=\sum_{s=1}^{t-1}\langle q,\widetilde\ell_s\rangle
+        +\sum_{s=1}^{t-1}\sum_{e\in\mathcal E}\Delta\lambda_s(e)\,B_c\bigl(q(e),q_s(e)\bigr).
+\end{equation}
+The increments $\Delta\lambda_s(e)$ may be negative: when a new action is
+sampled at stage $h$, the scale $r_{h,t}$ grows and the term $1/r_{h,t}$ of
+every weight at that stage shrinks. Because $\lambda_1\equiv0$, the increments
+telescope and
+\begin{equation}\label{apd:affine}
+ F_t(q)=\text{(affine function of $q$)}+\sum_{e\in\mathcal E}\lambda_t(e)\,\phi\bigl(q(e)\bigr),
+ \qquad\lambda_t(e)\ge0 ,
+\end{equation}
+so $F_t$ is convex and continuously differentiable on a neighborhood of $Q$
+(recall $c>0$).
+
+\paragraph{Ranks.}
+Order the actions sampled at stage $h$ by the episode of their first visit.
+If $e$ is first sampled in episode $\tau$, its \emph{rank} is
+$j=V_h(\tau)+1$. Then $V_h(\tau)=j-1$ and $V_h(t)\ge j$ for $t>\tau$, so
+\begin{equation}\label{apd:rank}
+ r_{h,\tau}=\sqrt{j/T},\qquad r_{h,t}\ge\sqrt{(1+j)/T}\quad\text{for all }t>\tau .
+\end{equation}
+We write $V_h=V_h(T+1)$ for the final count and $r_{h,\mathrm f}=r_{h,T+1}$ for the
+final scale. Two sums over ranks recur:
+\begin{equation}\label{apd:ranksums}
+ \sum_{j=1}^{V}\frac1{\sqrt j}\le2\sqrt V,\qquad
+ \sum_{j=1}^{V}\frac1{\sqrt{1+j}}\le2\bigl(\sqrt{1+V}-1\bigr)\le2\sqrt V .
+\end{equation}
+
+\subsection{Concentration from the First Visit Onward}\label{app:conc}
+
+\begin{lemma}[One-step inequality]\label{apd:onestep}
+Fix an action $e$ and an episode $t$. Let $(U_t,v_t)$ be either
+$(\widehat p_t(e),p_t(e))$ or $(\widetilde\ell_t(e),\ell_t(e))$, and let
+$\alpha$ be an $\mathcal F_{t-1}$-measurable random variable with
+$0\le\alpha\le2g_t(e)$. Then
+$\E[\exp(\alpha U_t)\mid\mathcal F_{t-1}]\le\exp(\alpha v_t)$.
+\end{lemma}
+\begin{proof}
+If $q_t(e)=0$ then $U_t=0$ almost surely and the claim holds. Otherwise write
+$U_t=Y_t(e)\,z/(q_t(e)+g_t(e))$ with $z=1$ for the reach estimate and
+$z=z_t(e)\in[0,1]$ for the loss estimate. On $\{Y_t(e)=1\}$, with
+$\gamma=\alpha/2\le g_t(e)$ and $y=\gamma z/q_t(e)\ge0$,
+\[
+ \alpha U_t=\frac{2\gamma z}{q_t(e)+g_t(e)}\le\frac{2\gamma z}{q_t(e)+\gamma z}
+ =\frac{2y}{1+y}\le\ln(1+2y).
+\]
+The last step holds because $y\mapsto\ln(1+2y)-2y/(1+y)$ vanishes at $0$ and
+has derivative $2y^2/((1+2y)(1+y)^2)\ge0$. Hence
+$\exp(\alpha U_t)\le1+\alpha\,Y_t(e)z/q_t(e)$ in all cases, and
+by~\eqref{apd:means} the conditional expectation of the right side is
+$1+\alpha v_t\le\exp(\alpha v_t)$.
+\end{proof}
+
+\begin{lemma}[Concentration after the first visit]\label{apd:conc}
+There is an event $\mathcal G$ with
+$\Pr(\mathcal G)\ge1-2HT\bigl(\lceil\log_2(1+\tfrac72T)\rceil+1\bigr)\exp(-I)$ on
+which the following holds for every stage $h$, every action
+$e\in\mathcal E_h$ that is sampled during the $T$ episodes, and every
+$s\in\{\tau,\dots,T\}$, where $\tau$ is the first episode sampling $e$ and $j$
+is its rank:
+\begin{align}
+ n_{s+1}(e)&\le 2P_s(e)+\min\Bigl\{\varsigma_j,\ \tfrac32T\Bigr\},
+ \qquad \varsigma_j=\frac{2(1+I)}{\kappa}\sqrt{\frac Tj},\label{apd:counts}\\
+ \sum_{t=1}^{s}\bigl(\widetilde\ell_t(e)-\ell_t(e)\bigr)
+ &\le\frac{1+I}{\kappa}\sqrt{\frac Tj}+\frac I\kappa\,r_{h,s}\,n_s(e).\label{apd:excess}
+\end{align}
+In particular $n_{s+1}(e)\le\frac72T$ for all $s\le T$ on $\mathcal G$.
+\end{lemma}
+\begin{proof}
+\emph{Construction of the event.}
+Put $J=\lceil\log_2(1+\frac72T)\rceil+1$. Fix a stage $h$, an episode $\tau$,
+a level index $k\in\{0,\dots,J-1\}$ and one of the two pairs $(U,v)$ of
+Lemma~\ref{apd:onestep}. If episode $\tau$ samples at stage $h$ an action
+that was never sampled before, call it $e$; it is determined by
+$\mathcal F_\tau$, and so is the level
+\[
+ \alpha_k=2^{1-k}\,g_{\tau+1}(e).
+\]
+Let $\sigma_k$ be the first episode $t>\tau$ with $2g_t(e)<\alpha_k$, or $T+1$
+if there is none, and define for $\tau\le s\le T$
+\[
+ M_s=\exp\Bigl(\alpha_k\sum_{t=\tau+1}^{\min\{s,\sigma_k-1\}}(U_t-v_t)\Bigr),
+ \qquad M_\tau=1 .
+\]
+The event $\{t<\sigma_k\}$ belongs to $\mathcal F_{t-1}$, and on it
+$\alpha_k\le2g_t(e)$. Lemma~\ref{apd:onestep} therefore gives
+$\E[M_t\mid\mathcal F_{t-1}]\le M_{t-1}$ for $t>\tau$, and Ville's inequality
+for nonnegative supermartingales yields
+$\Pr(\max_{s\in\{\tau,\dots,T\}}M_s\ge\exp(I)\mid\mathcal F_\tau)\le\exp(-I)$. If the
+action sampled at $(h,\tau)$ is not new, no event is attached to
+$(h,\tau)$. Let $\mathcal G$ be the event that none of these maxima reaches
+$\exp(I)$. There are $HT$ pairs $(h,\tau)$, $J$ levels and two estimators, so
+$\Pr(\mathcal G^{\mathsf c})\le2HTJ\exp(-I)$.
+
+\emph{The first visit.}
+Fix a sampled action $e$ with first visit $\tau$ and rank $j$, and work on
+$\mathcal G$. For $t<\tau$ both estimates vanish, so $U_t-v_t\le0$. At
+$t=\tau$ we have $n_\tau(e)=0$ and $r_{h,\tau}=\sqrt{j/T}$
+by~\eqref{apd:rank}, so~\eqref{apd:gbounds} gives
+\begin{equation}\label{apd:first}
+ U_\tau\le\frac1{g_\tau(e)}\le\min\Bigl\{\frac1{\kappa r_{h,\tau}},\frac1{2I\,r_{h,\tau}^2}\Bigr\}
+ =\min\Bigl\{\frac1\kappa\sqrt{\frac Tj},\ \frac{T}{2Ij}\Bigr\}.
+\end{equation}
+
+\emph{Induction on $s$.}
+We prove~\eqref{apd:counts} by induction on $s\ge\tau$. For $s=\tau$,
+$n_{\tau+1}(e)=\widehat p_\tau(e)$ and~\eqref{apd:first} gives the claim.
+Let $s>\tau$ and assume~\eqref{apd:counts} for all smaller indices, so that
+$n_t(e)\le\frac72T$ for all $t\le s$. Put
+$\widehat g_s=\min_{t\in\{\tau+1,\dots,s\}}g_t(e)$. For $\tau<t\le s$, using
+$r_{h,t}\ge r_{h,\tau+1}$ and $r_{h,t}\le1$,
+\[
+ \frac{g_{\tau+1}(e)}{g_t(e)}
+ =\frac{\kappa+2I r_{h,\tau+1}}{\kappa+2I r_{h,t}}\cdot
+  \frac{r_{h,t}^{-1}+r_{h,t}n_t(e)}{r_{h,\tau+1}^{-1}+r_{h,\tau+1}n_{\tau+1}(e)}
+ \le\frac{r_{h,\tau+1}^{-1}+r_{h,t}n_t(e)}{r_{h,\tau+1}^{-1}}
+ \le1+n_t(e)\le1+\tfrac72T\le2^{J-1}.
+\]
+Thus $2^{1-J}g_{\tau+1}(e)\le\widehat g_s\le g_{\tau+1}(e)$, and there is a
+level index $k\le J-1$ with $\widehat g_s<\alpha_k\le2\widehat g_s$. For this
+level, $2g_t(e)\ge2\widehat g_s\ge\alpha_k$ for all $\tau<t\le s$, so
+$\sigma_k>s$ and on $\mathcal G$
+\begin{equation}\label{apd:afterfirst}
+ \sum_{t=\tau+1}^{s}(U_t-v_t)<\frac I{\alpha_k}<\frac I{\widehat g_s}
+ =I\max_{t\in\{\tau+1,\dots,s\}}\frac{\Lambda_t(e)}{\kappa+2I r_{h,t}} .
+\end{equation}
+For $\tau<t\le s$, by~\eqref{apd:rank},
+\[
+ \frac{\Lambda_t(e)}{\kappa+2Ir_{h,t}}
+ =\frac{r_{h,t}^{-1}}{\kappa+2Ir_{h,t}}+\frac{r_{h,t}\,n_t(e)}{\kappa+2Ir_{h,t}}
+ \le\min\Bigl\{\frac1\kappa\sqrt{\frac T{1+j}},\ \frac T{2I(1+j)}\Bigr\}+\frac{n_s(e)}{2I}.
+\]
+Apply~\eqref{apd:afterfirst} to the reach estimate, add~\eqref{apd:first} and
+the nonpositive terms before $\tau$, and use
+$\sum_{t=1}^{s}(\widehat p_t(e)-p_t(e))=n_{s+1}(e)-P_s(e)$:
+\[
+ n_{s+1}(e)-P_s(e)\le
+ \min\Bigl\{\frac1\kappa\sqrt{\frac Tj},\frac T{2Ij}\Bigr\}
+ +\min\Bigl\{\frac I\kappa\sqrt{\frac T{1+j}},\frac T{2(1+j)}\Bigr\}
+ +\frac{n_{s+1}(e)}2 .
+\]
+Rearranging, $n_{s+1}(e)\le2P_s(e)+\min\{\varsigma_j,\,T/(Ij)+T/(1+j)\}$, and
+$T/(Ij)+T/(1+j)\le T/3+T/2\le\frac32T$ because $I>3$ and $j\ge1$. This
+is~\eqref{apd:counts}, and $P_s(e)\le s\le T$ gives $n_{s+1}(e)\le\frac72T$,
+which closes the induction.
+
+\emph{Loss estimates.}
+For $s=\tau$, \eqref{apd:excess} follows from
+$\widetilde\ell_\tau(e)\le\widehat p_\tau(e)$ and~\eqref{apd:first}. For
+$s>\tau$ apply~\eqref{apd:afterfirst} to the loss estimate, this time bounding
+$\Lambda_t(e)/(\kappa+2Ir_{h,t})\le\Lambda_t(e)/\kappa\le
+\kappa^{-1}\bigl(\sqrt{T/(1+j)}+r_{h,s}n_s(e)\bigr)$, and add~\eqref{apd:first}.
+\end{proof}
+
+An action that is never sampled has $n_t(e)=0$ and
+$\widetilde\ell_t(e)=0\le\ell_t(e)$ throughout, so it needs no control.
+
+\subsection{Regret on the Estimated Losses}\label{app:ftrl}
+
+\begin{lemma}[Proximal FTRL with signed weight increments]\label{apd:ftrl}
+For every $u\in Q$,
+\[
+ \sum_{t=1}^T\langle q_t-u,\widetilde\ell_t\rangle\le
+ \underbrace{\sum_{t=1}^T\sum_{e\in\mathcal E:\,Y_t(e)=1}
+   \frac{(q_t(e)+c)\,\widetilde\ell_t(e)^2}{2\lambda_{t+1}(e)}}_{\text{stability}}
+ +\underbrace{\sum_{t=1}^T\sum_{e\in\mathcal E}
+   \bigl[\Delta\lambda_t(e)\bigr]_+B_c\bigl(u(e),q_t(e)\bigr)}_{\text{penalty}},
+\]
+where $[z]_+=\max\{z,0\}$.
+\end{lemma}
+\begin{proof}
+Let $m_t=\min_{q\in Q}F_t(q)=F_t(q_t)$; then $m_1=0$. By~\eqref{apd:affine}, for every
+$q\in Q$,
+\[
+ F_t(q)-m_t=\langle\nabla F_t(q_t),q-q_t\rangle
+ +\sum_{e\in\mathcal E}\lambda_t(e)B_c\bigl(q(e),q_t(e)\bigr)
+ \ \ge\ \sum_{e\in\mathcal E}\lambda_t(e)B_c\bigl(q(e),q_t(e)\bigr),
+\]
+where the inequality is first-order optimality of $q_t$ on the convex set $Q$.
+Since
+$F_{t+1}(q)=F_t(q)+\langle q,\widetilde\ell_t\rangle+\sum_{e\in\mathcal E}\Delta\lambda_t(e)B_c(q(e),q_t(e))$,
+evaluating at $q=q_{t+1}$ gives
+\[
+ m_{t+1}\ge m_t+\langle q_{t+1},\widetilde\ell_t\rangle
+ +\sum_{e\in\mathcal E}\lambda_{t+1}(e)B_c\bigl(q_{t+1}(e),q_t(e)\bigr).
+\]
+The weights $\lambda_{t+1}(e)$ are nonnegative and $\widetilde\ell_t(e)=0$ off
+the sampled path, so
+\begin{align*}
+ \langle q_t,\widetilde\ell_t\rangle+m_t-m_{t+1}
+ &\le\sum_{e\in\mathcal E:\,Y_t(e)=1}\Bigl\{\bigl(q_t(e)-q_{t+1}(e)\bigr)\widetilde\ell_t(e)
+   -\lambda_{t+1}(e)B_c\bigl(q_{t+1}(e),q_t(e)\bigr)\Bigr\}\\
+ &\le\sum_{e\in\mathcal E:\,Y_t(e)=1}\ \sup_{v\in(-c,\infty)}\bigl\{(q_t(e)-v)\,\widetilde\ell_t(e)-\lambda_{t+1}(e)B_c(v,q_t(e))\bigr\}.
+\end{align*}
+For a sampled action write $\lambda=\lambda_{t+1}(e)>0$,
+$l=\widetilde\ell_t(e)\ge0$ and $v_0=q_t(e)$. The supremum is attained at
+$v+c=(v_0+c)\exp(-l/\lambda)$ and equals
+$\lambda(v_0+c)\bigl(\exp(-l/\lambda)-1+l/\lambda\bigr)\le(v_0+c)l^2/(2\lambda)$,
+because $\exp(-y)\le1-y+y^2/2$ for $y\ge0$. Summing over $t$ and using
+$m_{T+1}\le F_{T+1}(u)=\sum_{t=1}^{T}\langle u,\widetilde\ell_t\rangle+\sum_{t=1}^{T}\sum_{e\in\mathcal E}\Delta\lambda_t(e)B_c(u(e),q_t(e))$
+together with $B_c\ge0$ proves the lemma.
+\end{proof}
+
+The stability term uses the weight \emph{after} the observation, which is
+positive already on a first visit.
+
+\begin{lemma}[Stability and penalty at one stage]\label{apd:stage}
+Work on $\mathcal G$. Fix a stage $h$ and abbreviate $V=V_h$,
+$L_V=\ln(\tfrac92+\tfrac72V)$ and $L_c=\ln(1+1/c)$. Restricting both terms of
+Lemma~\ref{apd:ftrl} to $e\in\mathcal E_h$,
+\begin{align*}
+ \text{stability}_h&\le L_V\sqrt{TV},\\
+ \text{penalty}_h&\le\bigl(2(1+c)L_c+2\sqrt2L_c+2+3\sqrt2\bigr)\sqrt{TV}
+ +\Bigl(\frac{4\sqrt2(1+I)}{\kappa}(L_c+1)+\frac{14\sqrt2}{9}IL_c\Bigr)V,
+\end{align*}
+simultaneously for all $u\in Q$.
+\end{lemma}
+\begin{proof}
+Let $\mathcal S_h\subseteq\mathcal E_h$ be the set of the $V$ actions of
+stage $h$ sampled during the run; only they contribute to the two terms. For
+$e\in\mathcal S_h$ let $\tau_e$ be its first visit, and write $r_t=r_{h,t}$
+and $r_{\mathrm f}=r_{h,T+1}$.
+
+\emph{The shift is below every offset.}
+On $\mathcal G$, $n_t(e)\le\frac72T$ for $t\le T$, and $r_t^{-2}\le T$, so
+by~\eqref{apd:gbounds}
+$g_t(e)\ge2I/(T+\frac72T)=c$. Since $z_t(e)\le1$,
+\[
+ (q_t(e)+c)\,\widetilde\ell_t(e)^2\le\frac{q_t(e)+c}{q_t(e)+g_t(e)}\,\widehat p_t(e)\le\widehat p_t(e).
+\]
+
+\emph{Stability.}
+Consider the action of rank $j$. At each of its visits $t$,
+\eqref{apd:rank} gives $r_{t+1}\ge\sqrt{(1+j)/T}$, and $r_{t+1}\le r_{\mathrm f}$, so
+\[
+ \lambda_{t+1}(e)=\frac1{r_{t+1}}+r_{t+1}n_{t+1}(e)
+ \ \ge\ \sqrt{\frac{1+j}{T}}\,\bigl(m_j+n_{t+1}(e)\bigr),
+ \qquad m_j=\frac{T}{\sqrt{(1+V)(1+j)}} .
+\]
+Integrating $1/(m_j+x)$ over $[n_t(e),n_{t+1}(e)]$ at each visit,
+\[
+ \sum_{t=1}^T\frac{\widehat p_t(e)}{m_j+n_{t+1}(e)}\le\ln\Bigl(1+\frac{n_{T+1}(e)}{m_j}\Bigr)
+ \le\ln\bigl(1+\tfrac72(1+V)\bigr)=L_V,
+\]
+using $n_{T+1}(e)\le\frac72T$ and $j\le V$. Hence the visits to this
+action contribute at most $\frac12\sqrt{T/(1+j)}\,L_V$ to the stability
+term, and~\eqref{apd:ranksums} gives $\text{stability}_h\le L_V\sqrt{TV}$.
+
+\emph{Positive parts of the increments.}
+Let $e\in\mathcal S_h$ and $\tau=\tau_e$. Then
+$\Delta\lambda_\tau(e)=r_{\tau+1}^{-1}+r_{\tau+1}\widehat p_\tau(e)$, and for
+$t>\tau$
+\[
+ \Delta\lambda_t(e)=\Bigl(\frac1{r_{t+1}}-\frac1{r_t}\Bigr)+\bigl(r_{t+1}n_{t+1}(e)-r_tn_t(e)\bigr)
+ \le D_t(e):=r_{t+1}\widehat p_t(e)+(r_{t+1}-r_t)\,n_t(e).
+\]
+Setting $D_\tau(e)=r_{\tau+1}\widehat p_\tau(e)$ and $D_t(e)=0$ for $t<\tau$,
+we have $D_t(e)\ge0$,
+\begin{equation}\label{apd:incr}
+ \bigl[\Delta\lambda_t(e)\bigr]_+\le\frac{\ind\{t=\tau\}}{r_{\tau+1}}+D_t(e),
+ \qquad\sum_{t=1}^TD_t(e)=r_{\mathrm f}\,n_{T+1}(e).
+\end{equation}
+
+\emph{Penalty.}
+For $u,v\in[0,1]$ we have $B_c(u,v)\le(u+c)L_c+v$, since
+$\ln\frac{u+c}{v+c}\le\ln\frac{1+c}{c}$. Insert this and~\eqref{apd:incr}
+into the penalty term. The first-visit terms contribute, by~\eqref{apd:rank}
+and~\eqref{apd:ranksums},
+\[
+ \sum_{e\in\mathcal S_h}\frac{(u(e)+c)L_c+q_{\tau_e}(e)}{r_{\tau_e+1}}
+ \le\bigl((1+c)L_c+1\bigr)\sum_{j=1}^V\sqrt{\frac T{1+j}}
+ \le2\bigl((1+c)L_c+1\bigr)\sqrt{TV}.
+\]
+For the terms with $D_t(e)$ we need two consequences of~\eqref{apd:counts}
+and~\eqref{apd:cumreach}. For every plan $q\in Q$ and every $t\le T+1$,
+\begin{equation}\label{apd:balance}
+ \sum_{e\in\mathcal E_h}q(e)\,n_t(e)\le2T+S_\varsigma,\qquad
+ S_\varsigma:=\sum_{j=1}^V\varsigma_j\le\frac{4(1+I)}{\kappa}\sqrt{TV},
+\end{equation}
+and $c\,n_{T+1}(e)\le\frac{4I}{9T}\cdot\frac72T=\frac{14}9I$ for each of the
+$V$ sampled actions. Therefore
+\[
+ L_c\sum_{e\in\mathcal S_h}(u(e)+c)\,r_{\mathrm f}\,n_{T+1}(e)
+ \le L_c\,r_{\mathrm f}\Bigl(2T+S_\varsigma+\frac{14}9IV\Bigr).
+\]
+For the centers, $q_t(e)\widehat p_t(e)\le Y_t(e)$ and one action is
+sampled per episode, so with~\eqref{apd:balance} for $q=q_t$,
+\[
+ \sum_{t=1}^{T}\sum_{e\in\mathcal S_h}D_t(e)\,q_t(e)
+ \le r_{\mathrm f}T+\sum_{t=1}^T(r_{t+1}-r_t)\bigl(2T+S_\varsigma\bigr)
+ \le r_{\mathrm f}\bigl(3T+S_\varsigma\bigr).
+\]
+Finally $r_{\mathrm f}T=\sqrt{T(1+V)}\le\sqrt{2TV}$,
+$r_{\mathrm f}S_\varsigma\le\frac{4(1+I)}\kappa\sqrt{V(1+V)}\le\frac{4\sqrt2(1+I)}\kappa V$
+and $r_{\mathrm f}V\le\sqrt2V$. Adding the three contributions gives the
+claimed bound.
+\end{proof}
+
+\subsection{Estimation Errors and Assembly}\label{app:assembly}
+
+Let $Z_t=\sum_{e\in\mathcal E}Y_t(e)z_t(e)\in[0,H]$ be the total loss observed
+in episode $t$. For every $u\in Q$,
+\begin{equation}\label{apd:decomp}
+ \langle q_t-u,\ell_t\rangle
+ =\underbrace{\langle q_t-u,\widetilde\ell_t\rangle}_{\text{estimated regret}}
+ +\underbrace{\langle q_t,\ell_t\rangle-Z_t}_{\text{sampling fluctuation}}
+ +\underbrace{Z_t-\langle q_t,\widetilde\ell_t\rangle}_{\text{loss removed by the offset}}
+ +\underbrace{\langle u,\widetilde\ell_t-\ell_t\rangle}_{\text{error for the comparator}} .
+\end{equation}
+
+\begin{lemma}[Estimation errors at one stage]\label{apd:errors}
+Work on $\mathcal G$, fix a stage $h$ and keep the notation of
+Lemma~\ref{apd:stage}. Then
+\begin{align}
+ \sum_{t=1}^T\sum_{e\in\mathcal E_h}\bigl(Y_t(e)z_t(e)-q_t(e)\widetilde\ell_t(e)\bigr)
+ &\le\Bigl(3\sqrt2\,\kappa L_V+\sqrt{3\sqrt2\,IL_V}\Bigr)\sqrt{TV},\label{apd:offsetbias}\\
+ \sum_{t=1}^T\sum_{e\in\mathcal E_h}u(e)\bigl(\widetilde\ell_t(e)-\ell_t(e)\bigr)
+ &\le\frac{2(1+I)+2\sqrt2I}{\kappa}\sqrt{TV}+\frac{4\sqrt2\,I(1+I)}{\kappa^2}V,\label{apd:compbias}
+\end{align}
+the second simultaneously for all $u\in Q$.
+\end{lemma}
+\begin{proof}
+\emph{Loss removed by the offset.}
+By the definition of the estimate,
+$Y_t(e)z_t(e)-q_t(e)\widetilde\ell_t(e)=z_t(e)g_t(e)\widehat p_t(e)\le g_t(e)\widehat p_t(e)$,
+and this is at most $1$ in every episode, so the left side
+of~\eqref{apd:offsetbias} is at most $T$. Next compare consecutive inverse
+rates at a visit: by~\eqref{apd:rbounds} and~\eqref{apd:gbounds},
+\[
+ \Lambda_{t+1}(e)\le\frac1{r_t}+\sqrt2\,r_t\bigl(n_t(e)+\widehat p_t(e)\bigr)
+ \le\sqrt2\,\Lambda_t(e)+\sqrt2\,\frac{r_t\Lambda_t(e)}{\kappa+2Ir_t}
+ \le\sqrt2\Bigl(1+\frac1{2I}\Bigr)\Lambda_t(e)\le\frac3{\sqrt2}\Lambda_t(e).
+\]
+Hence
+$g_t(e)\widehat p_t(e)\le\frac3{\sqrt2}(\kappa+2Ir_t)\,\widehat p_t(e)/\Lambda_{t+1}(e)$.
+For the action of rank $j$, the stability computation of
+Lemma~\ref{apd:stage} gives
+$\sum_{t=1}^{T}\widehat p_t(e)/\Lambda_{t+1}(e)\le\sqrt{T/(1+j)}\,L_V$. Moreover
+$r_t\le r_{t+1}$ and $\Lambda_{t+1}(e)=r_{t+1}(r_{t+1}^{-2}+n_{t+1}(e))\ge r_{t+1}(T/(1+V)+n_{t+1}(e))$, so
+\[
+ \sum_{t=1}^T\frac{r_t\,\widehat p_t(e)}{\Lambda_{t+1}(e)}
+ \le\sum_{t=1}^T\frac{\widehat p_t(e)}{T/(1+V)+n_{t+1}(e)}
+ \le\ln\Bigl(1+\frac{(1+V)\,n_{T+1}(e)}{T}\Bigr)\le L_V .
+\]
+Summing over the $V$ actions with~\eqref{apd:ranksums}, the left side
+of~\eqref{apd:offsetbias} is at most
+$3\sqrt2\,\kappa L_V\sqrt{TV}+\min\{T,\,3\sqrt2\,IL_VV\}$, and
+$\min\{a,b\}\le\sqrt{ab}$ finishes the proof of~\eqref{apd:offsetbias}.
+
+\emph{Error for the comparator.}
+Actions that are never sampled contribute nonpositive terms. For the
+others apply~\eqref{apd:excess} at $s=T$, use $u(e)\le1$,
+\eqref{apd:ranksums}, $r_{h,T}\le r_{\mathrm f}$ and~\eqref{apd:balance}:
+\[
+ \sum_{e\in\mathcal S_h}u(e)\Bigl(\frac{1+I}{\kappa}\sqrt{\frac T{j_e}}+\frac I\kappa r_{h,T}n_T(e)\Bigr)
+ \le\frac{2(1+I)}{\kappa}\sqrt{TV}+\frac I\kappa\,r_{\mathrm f}\bigl(2T+S_\varsigma\bigr),
+\]
+where $j_e$ is the rank of $e$. The bounds
+$r_{\mathrm f}T\le\sqrt{2TV}$ and
+$r_{\mathrm f}S_\varsigma\le4\sqrt2(1+I)V/\kappa$ give~\eqref{apd:compbias}.
+\end{proof}
+
+\begin{proposition}[Regret for a general exploration parameter]\label{apd:general}
+Fix $\kappa>0$ and one player. With probability at least
+$1-\bigl[2HT(\lceil\log_2(1+\frac72T)\rceil+1)+1\bigr]\exp(-I)$,
+\[
+ \sup_{u\in Q}\sum_{t=1}^T\langle q_t-u,\ell_t\rangle
+ \le\sum_{h=1}^H\Bigl(C_1(V_h)\sqrt{TV_h}+C_2\,V_h\Bigr),
+\]
+where, with $L_c=\ln(1+\frac{9T}{4I})$ and $L_V=\ln(\frac92+\frac72V)$,
+\begin{align*}
+ C_1(V)&=\bigl(2(1+c)+2\sqrt2\bigr)L_c+\bigl(1+3\sqrt2\,\kappa\bigr)L_V
+        +\sqrt{3\sqrt2\,IL_V}+\frac{2+(2+2\sqrt2)I}{\kappa}+\sqrt{\frac I2}+2+3\sqrt2,\\
+ C_2&=\frac{4\sqrt2(1+I)}{\kappa}(L_c+1)+\frac{14\sqrt2}{9}IL_c+\frac{4\sqrt2\,I(1+I)}{\kappa^2}.
+\end{align*}
+\end{proposition}
+\begin{proof}
+The total loss $Z_t\in[0,H]$ has conditional mean
+$\langle q_t,\ell_t\rangle$ given $\mathcal F_{t-1}$ by~\eqref{apd:means}. The
+Azuma--Hoeffding inequality gives
+$\sum_{t=1}^{T}(\langle q_t,\ell_t\rangle-Z_t)\le H\sqrt{TI/2}$ outside an event of
+probability at most $\exp(-I)$, and $H\sqrt T\le\sum_{h=1}^{H}\sqrt{TV_h}$ because every
+stage is sampled in every episode. On the intersection of this event with
+$\mathcal G$, sum~\eqref{apd:decomp} over $t$, bound the estimated regret by
+Lemmas~\ref{apd:ftrl} and~\ref{apd:stage} and the two error terms by
+Lemma~\ref{apd:errors}. All bounds hold simultaneously for every comparator
+$u$.
+\end{proof}
+
+\paragraph{Proof of Theorem~\ref{thm:regret}.}
+Take $\kappa=1$. Apply Proposition~\ref{apd:general} to both players. The
+failure probability is at most
+\[
+ \bigl[4HT\bigl(\lceil\log_2(1+\tfrac72T)\rceil+1\bigr)+2\bigr]\exp(-I)
+ \le4HT\log_2(8+28T)\exp(-I)=\delta,
+\]
+because $\lceil\log_2(1+\frac72T)\rceil+2\le\log_2(1+\frac72T)+3=\log_2(8+28T)$
+and $2\le4HT$. It remains to simplify the constants for $\kappa=1$ and
+$c\le\frac19$, that is, $T\ge4I$. With $\kappa=1$, the bounds
+$\sqrt{IL_V}\le(I+L_V)/2$ and $\sqrt{I/2}\le(1+I)/(2\sqrt2)$ turn every term of
+$C_1(V)$ into a multiple of $L_c$, $L_V$, $I$ or one:
+\[
+ C_1(V)\le\Bigl(\tfrac{20}9+2\sqrt2\Bigr)L_c+\Bigl(1+3\sqrt2+\tfrac{\sqrt{3\sqrt2}}2\Bigr)L_V
+ +\Bigl(2+2\sqrt2+\tfrac{\sqrt{3\sqrt2}}2+\tfrac1{2\sqrt2}\Bigr)I+4+3\sqrt2+\tfrac1{2\sqrt2}.
+\]
+The three coefficients are approximately $5.05$, $6.27$ and $6.21$, so each is
+below $\frac{19}3$, and the constant term, approximately $8.60$, is below $9$.
+In $C_2$ the term $\frac{4\sqrt2\,I(1+I)}{\kappa^2}$ joins the first one, and
+$4\sqrt2+\frac{14\sqrt2}9=\frac{50\sqrt2}9<8$ because $5000<72^2$. Hence
+\[
+ C_1(V)\le\tfrac{19}3\,(I+L_c+L_V)+9,\qquad
+ C_2\le\Bigl(4\sqrt2+\tfrac{14\sqrt2}9\Bigr)(1+I)(1+I+L_c)\le8(1+I)(1+I+L_c).
+\]
+Finally we express the logarithms through $I$. Since $H\ge1$ and $\delta<1$,
+$I\ge\ln(4T\log_236)\ge\ln(20T)$ and $I>3$. Hence
+$1/c=\frac{9T}{4I}<\frac34T$ and $L_c\le\ln(1+\tfrac34T)\le I$; because $V\le T$,
+also $L_V\le\ln(\frac92+\frac72T)\le\ln(8T)\le I$; and $9\le3I$. This gives
+\[
+ C_1(V)\le\tfrac{19}3\cdot3I+3I=22\,I,\qquad
+ C_2\le8(1+I)(1+2I)\le25\,I^2 .
+\]
+The last inequality is equivalent to $9I^2-24I-8\ge0$, which holds because
+$9I^2-24I-8=3I(3I-8)-8\ge9-8$ for $I\ge3$.
+This is~\eqref{eq:reg} when $T\ge4I$. If $T<4I$ the bound is trivial: the regret
+is at most $HT$, and $25I^2\sum_{h=1}^HV_h\ge25I^2H>HT$. The gap
+bound~\eqref{eq:gap} follows from~\eqref{eq:online-to-batch}. \hfill$\square$
+
+\subsection{Approximate Minimization}\label{app:approx}
+
+Suppose that in episode $t$ the player uses a plan $q_t\in Q$ that minimizes
+$F_t$ only approximately, and let
+\[
+ \rho_t=\max_{v\in Q}\langle\nabla F_t(q_t),q_t-v\rangle\ \ge0
+\]
+be its first-order (Frank--Wolfe) residual. By~\eqref{apd:affine} and
+$F_t(q_t)\ge\min_{q\in Q}F_t(q)$, for every $v\in Q$,
+\[
+ F_t(v)\ge F_t(q_t)-\rho_t+\sum_{e\in\mathcal E}\lambda_t(e)B_c\bigl(v(e),q_t(e)\bigr).
+\]
+Using this in place of exact first-order optimality in the proof of
+Lemma~\ref{apd:ftrl}, with $m_t$ replaced by $F_t(q_t)$ and
+$F_{T+1}(q_{T+1})\le F_{T+1}(u)+\rho_{T+1}$, adds at most
+$\sum_{t=1}^{T+1}\rho_t$ to the bound on the estimated regret. No other step
+of the proof uses optimality: the concentration argument only requires that
+$q_t$ be chosen before the draws of episode $t$. In self-play the gap bound
+therefore increases by at most $T^{-1}\sum_{i\in\{X,Y\}}\sum_{t=1}^{T+1}\rho_{i,t}$. Since $F_1$ is constant, $\rho_{i,1}=0$. If both players attain a
+residual of at most $\tau$ in each subsequent solve, this adds at most
+$2\tau$ to the gap in exact arithmetic. We target $\tau=10^{-7}$ and
+record the largest residual after a solve
+(Section~\ref{sec:implementation}).
+
+\subsection{Variants}\label{app:variants}
+
+\paragraph{Stages before the first choice.}
+Let $h^0_i$ be the first stage at which player $i$ has a reachable
+information set with at least two actions. At a stage $h<h^0_i$ all moves of
+the player up to and including stage $h$ are forced, so every plan has
+$q(e)=1$ for every $e\in\mathcal E_h$. The terms of $F_t$ that involve these
+actions are constant on $Q$ and do not affect the minimizers, and the stage
+contributes $\langle q_t-u,\ell_t\rangle_h=0$ to the regret against every
+comparator. The proof above therefore applies verbatim to the remaining
+stages: the events of Lemma~\ref{apd:conc} are needed only there, and the
+Azuma--Hoeffding step is applied to the loss collected at those stages, whose
+range is their number. At every stage $h\ge h^0_i$ the player has at least two
+reachable actions, because two actions of one menu have different
+continuations at all later stages. We record the conclusion.
+
+\begin{corollary}[Strategic stages]\label{cor:strategic}
+Let $S_i=\{h\in[H]:h\ge h^0_i\}$, with $S_i=\emptyset$ if player $i$ never has a
+choice. With probability at least $1-\delta$, simultaneously for both players,
+\[
+ \Reg_i(T)\le\sum_{h\in S_i}\Bigl(22\,I\sqrt{T\,V_{i,h}}+25\,I^2\,V_{i,h}\Bigr)
+ \le\Gamma_T\sum_{h\in S_i}\sqrt{T\,V_{i,h}},\qquad\Gamma_T=22\,I+25\,I^2 .
+\]
+\end{corollary}
+\begin{proof}
+The first inequality was shown above; its failure probability is bounded as
+in the proof of Theorem~\ref{thm:regret}. The second holds because one action
+is sampled per stage and episode, so $V_{i,h}\le T$ and
+$V_{i,h}\le\sqrt{T\,V_{i,h}}$.
+\end{proof}
+
+\paragraph{Smaller logarithmic factors for small target gaps.}
+The second inequality of Corollary~\ref{cor:strategic} is convenient because
+it holds for every budget. For small target gaps the first inequality gives a
+better logarithmic factor. Let
+$\Sigma=\sum_{i\in\{X,Y\}}\sum_{h\in S_i}\sqrt{V_{i,h}}$. A sum of squares of nonnegative
+numbers is at most the square of their sum, so~\eqref{eq:online-to-batch} and
+the first inequality give
+\begin{equation}\label{apd:gapcounts}
+ \Gap(\bar q_X,\bar q_Y)\le\frac{22\,I\,\Sigma}{\sqrt T}+\frac{25\,I^2\,\Sigma^2}{T}
+\end{equation}
+with probability at least $1-\delta$. If $0<\varepsilon\le30$ and
+$T\ge2000\,I^2\,\Sigma_0^2/\varepsilon^2$ for some $\Sigma_0\ge\Sigma$, then
+$I\,\Sigma/\sqrt T\le\varepsilon/\sqrt{2000}<\varepsilon/44$, because
+$44^2=1936<2000$. The right-hand side of~\eqref{apd:gapcounts} is then at most
+$\frac{22}{44}\varepsilon+\frac{25}{1936}\varepsilon^2\le\varepsilon$, since
+$25\varepsilon\le750<\frac{1936}2$.
+
+\paragraph{Dependence on the confidence level.}
+For fixed $T$, $I$ and $V$, increasing $\kappa$ raises the
+bound~\eqref{apd:offsetbias} on the loss removed by the offsets and lowers
+the bound~\eqref{apd:compbias} on the comparator's estimation error.
+With $\kappa=1$, the leading coefficient in Theorem~\ref{thm:regret} is
+of order $I$. Choosing $\kappa=\sqrt I$ improves the dependence on $\delta$.
+
+\begin{corollary}[Exploration parameter $\kappa=\sqrt I$]\label{cor:confidence}
+Run Algorithm~\ref{alg:player} with $\kappa=\sqrt I$ and let
+$L=\ln(5+4T)$. With probability at least $1-\delta$, simultaneously for both
+players,
+\[
+ \Reg_i(T)\le15\sqrt I\,L\sum_{h=1}^H\sqrt{T\,V_{i,h}}+12\,I\,L\sum_{h=1}^HV_{i,h}.
+\]
+Consequently $T\ge1800\,I\,L^2HC/\varepsilon^2$ episodes suffice for a gap of at
+most $0<\varepsilon\le H$. For fixed $T$, the right-hand side of this
+budget condition is affine in $\ln(1/\delta)$. Solving for $T$ adds
+at most iterated logarithms in $1/\delta$.
+\end{corollary}
+\begin{proof}
+Apply Proposition~\ref{apd:general} with $\kappa=\sqrt I$ to both players, as
+in the proof of Theorem~\ref{thm:regret}. Assume $T\ge4I$, so that
+$c\le\frac19$, and recall $I>3$. Both logarithms are at most $L$:
+$L_c\le\ln(1+\frac34T)\le L$ and, since $V\le T$,
+$L_V\le\ln(\frac92+\frac72T)\le L$. Moreover $L\ge\ln(5+16I)>\ln53>3$. We bound
+every term of $C_1$ by a multiple of $\sqrt I\,L$ and every term of $C_2$ by a
+multiple of $I\,L$. Only the following elementary facts are needed:
+\[
+ 1\le\frac L3,\qquad
+ 1\le\frac{\sqrt I}{\sqrt3}\le\frac35\sqrt I,\qquad
+ \frac1{\sqrt I}\le\frac{\sqrt I}3,\qquad
+ \sqrt{L_V}\le L,\qquad
+ \sqrt2<\frac32 ,
+\]
+where $\sqrt3>\frac53$ gives the second one. With $\kappa=\sqrt I$ the terms of
+$C_1$ in Proposition~\ref{apd:general} are bounded as follows:
+\begin{align*}
+ \bigl(2(1+c)+2\sqrt2\bigr)L_c+L_V&\le\Bigl(\tfrac{29}9+2\sqrt2\Bigr)L
+   <\tfrac{56}9\cdot\tfrac35\sqrt I\,L<4\sqrt I\,L,\\
+ 3\sqrt2\,\kappa L_V&\le3\sqrt2\,\sqrt I\,L<\tfrac92\sqrt I\,L,\\
+ \sqrt{3\sqrt2\,IL_V}&\le\sqrt{3\sqrt2}\,\sqrt I\,L<\tfrac{17}8\sqrt I\,L,\\
+ \frac2\kappa&\le\tfrac23\sqrt I\le\tfrac29\sqrt I\,L,\\
+ \frac{(2+2\sqrt2)I}{\kappa}+\sqrt{\frac I2}&=\Bigl(2+\tfrac{5\sqrt2}2\Bigr)\sqrt I
+   <\tfrac{23}4\sqrt I\le\tfrac{23}{12}\sqrt I\,L,\\
+ 2+3\sqrt2&<\tfrac{13}2\le\tfrac{13}2\cdot\tfrac35\sqrt I\cdot\tfrac L3=\tfrac{13}{10}\sqrt I\,L .
+\end{align*}
+The third line uses $3\sqrt2<\frac92<(\frac{17}8)^2$. Since
+$4+\frac92+\frac{17}8+\frac29+\frac{23}{12}+\frac{13}{10}=\frac{5063}{360}<15$,
+we get $C_1\le15\sqrt I\,L$. For $C_2$ we also use $1+I\le\frac43I$ and
+$L_c+1\le\frac43L$:
+\begin{align*}
+ \frac{4\sqrt2(1+I)}{\sqrt I}(L_c+1)&\le4\sqrt2\cdot\tfrac{16}9\sqrt I\,L
+   \le4\sqrt2\cdot\tfrac{16}9\cdot\tfrac35\,I\,L<\tfrac{32}5\,I\,L,\\
+ \tfrac{14\sqrt2}9\,IL_c&<\tfrac73\,I\,L,\\
+ \frac{4\sqrt2\,I(1+I)}{\kappa^2}=4\sqrt2(1+I)&\le4\sqrt2\cdot\tfrac49\,I\,L<\tfrac83\,I\,L,
+\end{align*}
+and $\frac{32}5+\frac73+\frac83=\frac{57}5<12$, so $C_2\le12\,I\,L$.
+If $T<4I$, the regret is at most $HT<4IH\le12\,I\,L\sum_{h=1}^HV_{i,h}$. For the
+last claim, $\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}\sqrt{V_{i,h}}\le\sqrt{2HC}$ and
+$\sum_{i\in\{X,Y\}}\sum_{h=1}^{H}V_{i,h}\le C$. Since $\sqrt{1800}=30\sqrt2$, the
+two terms of the gap are at most
+$15\sqrt I\,L\sqrt{2HC/T}\le15\sqrt2\,\varepsilon/\sqrt{1800}=\varepsilon/2$ and
+$12\,I\,LC/T\le\varepsilon^2/(150LH)\le\varepsilon/2$.
+\end{proof}
+
+\paragraph{Terminal payoffs (regret part of Corollary~\ref{cor:terminal}).}
+Suppose the rewards before stage $H$ are known constants. Subtracting them
+changes no Nash gap, so let the losses of stages $h<H$ be zero. The player
+keeps the constraints~\eqref{eq:flow} at every stage and applies
+Algorithm~\ref{alg:player} to stage $H$ only: estimates, weights and the count
+$V_H(t)$ are kept for the actions of $\mathcal E_H$, and $F_t$ sums over
+$\mathcal E_H$. Every step of the proof restricted to $h=H$ remains valid.
+Lemma~\ref{apd:ftrl} uses first-order optimality on the full polytope $Q$ and
+sums over the actions that appear in the objective. Lemmas~\ref{apd:conc},
+\ref{apd:stage} and~\ref{apd:errors} concern one stage at a time, and the
+union bound in Lemma~\ref{apd:conc} now runs over the $T$ possible first
+visits at stage $H$. The observed loss $Z_t$ lies in $[0,1]$. Hence, with
+$I$ evaluated at $H=1$, both players satisfy
+$\Reg_i(T)\le22\,I\sqrt{T\,V_{i,H}}+25\,I^2V_{i,H}$ with probability at least
+$1-\delta$.
+
+\paragraph{Pooled forced moves (regret part of Proposition~\ref{prop:pool}).}
+Label an action $e\in\mathcal E_h$ by $b=(h,s)$, where $s$ is the last
+strategic action on the player's path up to and including $e$, and write
+$s=\bot$ with $q(\bot)=1$ if there is none. By perfect recall the action $e$ determines $s$, and every plan satisfies $q(e)=q(s)$, because all
+moves after $s$ are forced. For a label $b=(h,s)$ let $p_t(b)$ and $\ell_t(b)$
+be the sums of $p_t(e)$ and $\ell_t(e)$ over the actions with this label. If
+the player takes the actions leading to $s$ with certainty, the events of
+reaching the different actions with label $b$ are disjoint, so
+$0\le\ell_t(b)\le p_t(b)\le1$. Under a plan $q$ the label $b$ is observed with
+probability $q(s)\,p_t(b)$, it contributes $q(s)\,\ell_t(b)$ to the expected
+loss, and exactly one label is observed per stage, so
+$\sum_{b\in\mathcal L_h}q(s_b)\,p_t(b)=1$, where $\mathcal L_h$ is the set of
+labels of stage $h$ and $s_b$ is the strategic action of label $b$. These are the
+properties~\eqref{apd:mass} and~\eqref{apd:means} with labels in place of
+actions. The pooled algorithm keeps $n_t(b)$, $G_t(b)$ and $\lambda_t(b)$ per
+label, counts sampled labels in $V_h(t)$, and minimizes
+\[
+ F_t(q)=\sum_{h=1}^H\sum_{b\in\mathcal L_h}\Bigl(q(s_b)\,G_t(b)+\sum_{t'=1}^{t-1}\Delta\lambda_{t'}(b)\,B_c\bigl(q(s_b),q_{t'}(s_b)\bigr)\Bigr)
+\]
+over $Q$. A label with $s=\bot$ contributes a constant to the objective.
+We may drop this term, but we count the label on its first visit because it
+can change the weights of other labels at the same stage. The objective is a convex function of the
+plan, Lemma~\ref{apd:ftrl} holds with the sums taken over labels, and the
+other lemmas use only the properties just listed. A newly observed label is
+identified by its stage and the episode of its first visit, which is what the
+union bound of Lemma~\ref{apd:conc} requires. This proves
+Theorem~\ref{thm:regret} with the number $W_{i,h}$ of sampled labels in place
+of $V_{i,h}$. Every sampled label contains a sampled action, so
+$W_{i,h}\le V_{i,h}$. The same argument applies to the terminal variant.

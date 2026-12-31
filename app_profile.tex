@@ -1,0 +1,279 @@
+% ---------------------------------------------------------------------------
+\section{Minimax Complexity by Depth Profile}\label{app:profile}
+% ---------------------------------------------------------------------------
+
+This appendix proves Theorem~\ref{thm:profile} and its companions: the
+statement for exact action counts, a regret version that holds for every
+budget, the terminal-payoff rate of Corollary~\ref{cor:terminal} and the
+pooled version of Proposition~\ref{prop:pool}. A choice made with $d$ stages
+left can affect all $d$ rewards. In the upper bounds we sum the regret over
+stages; in the lower bounds we select one stage and repeat a single reward
+from that stage onward.
+
+\subsection{Proof of Theorem~\ref{thm:profile}}
+
+\paragraph{Effective bounds.}
+For each player $i$ and stage $h$ let $a_{i,h}\ge1$ be an integer upper bound
+on the number of reachable actions at that stage. After completing short
+plays with forced moves, every reachable action before stage $H$ has a
+continuation at the next stage, and by perfect recall different actions have
+different continuations. The number of reachable actions at stage $h$ is thus
+at most every later bound, and replacing $a_{i,h}$ by
+$\min_{r\in\{h,\dots,H\}}a_{i,r}$ leaves the class of games unchanged. This is why
+Definition~\ref{def:class} takes the bounds to be nondecreasing. Recall
+$d_h=H-h+1$, $\Phi=\Phi(\boldsymbol a)=\max_{i\in\{X,Y\},\,h\in[H]}(a_{i,h}-1)d_h^2$, and let
+$\mathfrak h_H=\sum_{s=1}^H1/s$ be the $H$th harmonic number.
+
+\begin{theorem}[Episode complexity for a depth profile]\label{thm:depthbudgets}
+If $\Phi=0$, every pair of strategies is an equilibrium. Otherwise let $h_*$
+be the earliest stage at which some player attains the maximum in $\Phi$.
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \emph{Lower bound.} For $0<\delta\le\frac18$ and
+$0<\varepsilon\le d_{h_*}/16$, every learning rule that is
+$(\varepsilon,\delta)$-correct on all games of $\mathcal G(\boldsymbol a)$ uses
+at least $\Phi\ln(1/\delta)/(128\,\varepsilon^2)$ episodes. This holds even if
+the learner knows both trees and observes both players' trajectories.
+\item \emph{Upper bound.} For every $\varepsilon>0$ and $\delta\in(0,1)$,
+Algorithm~\ref{alg:player} in self-play is $(\varepsilon,\delta)$-correct on
+all games of $\mathcal G(\boldsymbol a)$ whenever
+\[
+ T\ \ge\ \frac{8\,\Gamma_T^2\,\mathfrak h_H^2\,\Phi}{\varepsilon^2},\qquad\Gamma_T=22\,I+25\,I^2 .
+\]
+For $\varepsilon\le30$ the smaller budget
+$T\ge16000\,I^2\,\mathfrak h_H^2\,\Phi/\varepsilon^2$ suffices.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound.}
+By Corollary~\ref{cor:strategic}, with probability at least $1-\delta$ both
+players satisfy $\Reg_i(T)\le\Gamma_T\sum_{h\in S_i}\sqrt{TV_{i,h}}$, where
+$S_i$ contains the stages from the player's first choice on. At these stages
+the player has at least two reachable actions, so $a_{i,h}\ge2$ and
+\[
+ \sqrt{V_{i,h}}\le\sqrt{a_{i,h}}\le\sqrt{2(a_{i,h}-1)}\le\frac{\sqrt{2\Phi}}{d_h}.
+\]
+Since $\sum_{h=1}^H1/d_h=\mathfrak h_H$, summing the two regrets and
+applying~\eqref{eq:online-to-batch} gives
+$\Gap(\bar q_X,\bar q_Y)\le2\,\Gamma_T\,\mathfrak h_H\sqrt{2\Phi/T}$, which is
+at most $\varepsilon$ under the stated condition. The same estimate of the
+counts gives
+$\sum_{i\in\{X,Y\}}\sum_{h\in S_i}\sqrt{V_{i,h}}\le2\sqrt{2\Phi}\,\mathfrak h_H$, and
+the remark after Corollary~\ref{cor:strategic} with this bound in the place of
+$\Sigma_0$ yields the budget for $\varepsilon\le30$, since $\Sigma_0^2=8\,\mathfrak h_H^2\,\Phi$. If
+$\Phi=0$, both players have only forced moves and every pair has gap zero.
+
+\emph{Lower-bound game.}
+Choose a player $i$ attaining the maximum at stage $h_*$ and put
+$k=a_{i,h_*}\ge2$ and $d=d_{h_*}$. The player has a single menu of $k$
+actions at stage $h_*$; we call them \emph{arms}. All its earlier moves are
+forced, and after choosing an arm it remembers the choice and has only forced
+moves. The other player follows a single forced path. The active player has
+one action at each earlier stage and $k$ at each stage from $h_*$ on, which
+respects the bounds because they are nondecreasing.
+
+The rewards before $h_*$ are zero. As in \citet[App.~C.1]{fiegel23}, at stage
+$h_*$ we draw a binary outcome for the selected arm and pay it at each of the
+$d$ remaining stages. The probability of a one is the arm's mean, and given
+the arm the draw is independent of the past. Both players receive the rewards
+at the end of the episode, so repeating the outcome multiplies its effect on
+the expected return by $d$ while giving one observation. We take the active
+player to be the maximizer; for a minimizer we pay the complement of the
+draw, which gives the same gaps. Figure~\ref{fig:hard}(a) shows the two
+extreme cases $h_*=1$ and $h_*=H$.
+
+\emph{An event that distinguishes two games.}
+Consider any learner that uses $T$ episodes. Let $P_0$ be the law of its
+training record when all means are $\frac12$; the record includes both
+players' observations, the learner's randomization and its final
+recommendation. For $j=1,\dots,k$ let $P_j$ be the law when only the mean of
+arm $j$ is raised to $\frac12+4\varepsilon/d$. Since $h_*$ is the earliest
+maximizing stage, the assumed range gives $4\varepsilon/d\le\frac14$. Let
+$\rho_j$ be the probability that the recommended strategy assigns to arm $j$.
+Under $P_j$ the gap is $4\varepsilon(1-\rho_j)$, so the event
+$F_j=\{\rho_j<\frac34\}$ has $P_j(F_j)\le\delta$ for an
+$(\varepsilon,\delta)$-correct learner. Under $P_0$ every recommendation
+assigns probability at least $\frac34$ to at most one arm, hence
+$\sum_{j=1}^kP_0(F_j)\ge k-1$.
+
+\emph{Information per episode.}
+For Bernoulli laws with means $p,q$ write
+$\mathrm{kl}(p,q)=p\ln(p/q)+(1-p)\ln((1-p)/(1-q))$. Let $N_j$ count the
+episodes in which arm $j$ is chosen and let $\E_0$ denote expectation under
+$P_0$. Given the same past, the learner acts in the same way in both games,
+and only observations of arm $j$ contribute to the likelihood ratio. The
+chain rule for relative entropy gives
+\[
+ D_{\mathrm{KL}}(P_0\|P_j)=\E_0[N_j]\,D_0,\qquad
+ D_0=\mathrm{kl}\bigl(\tfrac12,\tfrac12+\tfrac{4\varepsilon}d\bigr)
+    =-\tfrac12\ln\bigl(1-64\varepsilon^2/d^2\bigr).
+\]
+Replacing the record by the indicator of $F_j$ cannot increase the relative
+entropy, so
+\[
+ \E_0[N_j]\,D_0\ \ge\ \mathrm{kl}\bigl(P_0(F_j),P_j(F_j)\bigr)\ \ge\ P_0(F_j)\ln\frac1\delta-\ln2 ,
+\]
+where the second inequality uses $P_j(F_j)\le\delta$ and the bound $\ln2$
+on the binary entropy. Since $\sum_{j=1}^{k}N_j=T$ and
+$\ln2\le\frac13\ln(1/\delta)$ for $\delta\le\frac18$, summation over $j$ yields
+\[
+ T\,D_0\ \ge\ (k-1)\ln\frac1\delta-k\ln2\ \ge\ \frac{k-1}3\ln\frac1\delta
+\]
+for $k\ge2$, because then $k\le2(k-1)$. For $z=64\varepsilon^2/d^2\le\frac14$ we have
+$-\ln(1-z)\le z/(1-z)\le\frac43z$, so $D_0\le\frac23z=128\varepsilon^2/(3d^2)$. Substituting
+$(k-1)d^2=\Phi$ proves the lower bound.
+\end{proof}
+
+\paragraph{Proof of Theorem~\ref{thm:profile}.}
+The two bounds are those of Theorem~\ref{thm:depthbudgets}. The upper bound is
+$\widetilde O(\Phi/\varepsilon^2)$ because $\Gamma_T$ and $\mathfrak h_H$ are
+polylogarithmic in $T$, $H$ and $1/\delta$. The algorithm takes only $T$, $H$
+and $\delta$ as inputs. The statement for exact counts is
+Corollary~\ref{cor:exactprofile} below. \hfill$\square$
+
+\begin{corollary}[Exact depth profiles]\label{cor:exactprofile}
+For each player $i$ fix a nondecreasing vector of positive integers
+$(a_{i,h})_{h=1}^H$. The bounds of Theorem~\ref{thm:depthbudgets} hold for the
+class of games with exactly these counts, even when both players know the
+counts and both trees.
+\end{corollary}
+\begin{proof}
+The upper bound is unchanged. For the lower bound, construct a deterministic
+tree for each player that does not depend on the other player's actions. A
+\emph{prefix} is the sequence of actions a player has taken up to a given
+stage. Start with one empty prefix, so $a_{i,0}=1$. At stage $h$ give one
+prefix from stage $h-1$ a menu of size $1+a_{i,h}-a_{i,h-1}$ and every other
+prefix a singleton menu. Each information set records the player's previous
+actions. The $a_{i,h-1}$ prefixes thus extend to exactly $a_{i,h}$ prefixes,
+each ending in a distinct action, and the player can select any prefix with
+probability one. The two trees are the same for every choice of rewards.
+
+Choose a player $i$ attaining the maximum at stage $h_*$. The $k=a_{i,h_*}$
+prefixes at this stage serve as arms. Earlier stages pay zero. At stage $h_*$
+we draw a Bernoulli outcome for the selected prefix and pay it at each
+remaining stage, complementing the rewards if the active player minimizes.
+The payoff depends only on the prefix at $h_*$ and the outcome, and the
+players observe the outcome after the episode, so it creates no additional
+information sets. The recommended strategy induces a distribution on the $k$
+prefixes, and the active player can deviate to any of them. If prefix $j$
+has a mean advantage of $4\varepsilon/d_{h_*}$ and recommendation probability
+$\rho_j$, the gap is $4\varepsilon(1-\rho_j)$, and each episode supplies one
+Bernoulli observation of the selected prefix. The change of measure in the
+proof of Theorem~\ref{thm:depthbudgets} applies without change.
+\end{proof}
+
+When the number of episodes is small compared with the number of actions at a
+stage, a player can have sampled at most $T$ of them. Taking this into
+account gives a regret bound that is tight for every budget.
+
+\begin{corollary}[Regret for every budget]\label{cor:profile-regret}
+For player $i$ and $T\ge1$ define
+\[
+ M_{i,T}=\max_{h\in[H]:\,a_{i,h}\ge2}d_h\,\min\bigl\{T,\sqrt{a_{i,h}\,T}\bigr\},
+\]
+where an empty maximum is zero. With probability at least $1-\delta$, the
+regret of Algorithm~\ref{alg:player} on every game of
+$\mathcal G(\boldsymbol a)$ satisfies
+$\Reg_i(T)\le\Gamma_T\,\mathfrak h_H\,M_{i,T}$ for both players. Conversely,
+for every $0<\delta\le\frac18$ and every learner, if $M_{i,T}>0$ there is a
+game with the exact counts $\boldsymbol a$ on which, with probability greater
+than $\delta$,
+\[
+ \Reg_i(T)>\frac1{32}\max_{h\in[H]:\,a_{i,h}\ge2}d_h\,
+ \min\Bigl\{T,\sqrt{(a_{i,h}-1)\,T\ln(1/\delta)}\Bigr\}.
+\]
+\end{corollary}
+\begin{proof}
+At every stage of $S_i$ we have $V_{i,h}\le\min\{T,a_{i,h}\}$, hence
+$\sqrt{TV_{i,h}}\le M_{i,T}/d_h$, and Corollary~\ref{cor:strategic} gives the
+upper bound after summing over $h$.
+
+For the converse choose a stage $h$ attaining the maximum in the lower bound,
+write $k=a_{i,h}$ and $d=d_h$, and set
+\[
+ \varepsilon=\frac d{32}\min\Bigl\{1,\sqrt{(k-1)\ln(1/\delta)/T}\Bigr\}.
+\]
+Use the trees of Corollary~\ref{cor:exactprofile} with the $k$ prefixes at
+stage $h$ as arms. Since $\varepsilon\le d/16$, the change of measure at this
+stage shows that an $(\varepsilon,\delta)$-correct recommendation on every
+such game requires at least
+$(k-1)d^2\ln(1/\delta)/(128\varepsilon^2)\ge8T$ episodes. Now consider the
+average of the learner's first $T$ plans. The other player's strategy does
+not affect the payoffs, so on every history the gap of this recommendation
+equals the regret of the active player divided by $T$. A regret bound of
+$T\varepsilon$ with probability at least $1-\delta$ on every game would
+therefore give an $(\varepsilon,\delta)$-correct rule with $T$ episodes, a
+contradiction.
+\end{proof}
+
+\subsection{Terminal Payoff: Proof of Corollary~\ref{cor:terminal}}\label{app:terminal-payoff}
+
+Suppose the only reward that can vary with play is the payoff $U\in[0,1]$ to
+the row player at stage $H$; earlier stages may pay known constants. Each
+player observes its own trajectory and $U$, and the terminal losses are $1-U$
+and $U$. Put $K_{\mathrm{term}}=\max_{i\in\{X,Y\}}(a_{i,H}-1)$.
+
+\emph{Upper bound.} By Appendix~\ref{app:variants}, Algorithm~\ref{alg:player}
+applied to the last stage satisfies
+$\Reg_i(T)\le\Gamma_T\sqrt{T\,V_{i,H}}$ for both players with probability at
+least $1-\delta$, where $I$ is evaluated at $H=1$. For
+$K_{\mathrm{term}}\ge1$ each $V_{i,H}\le K_{\mathrm{term}}+1\le2K_{\mathrm{term}}$,
+so by~\eqref{eq:online-to-batch} a budget
+$T\ge8\,\Gamma_T^2K_{\mathrm{term}}/\varepsilon^2$ suffices. The argument
+leading to~\eqref{apd:gapcounts}, applied to the single stage $H$ with
+$\sqrt{V_{X,H}}+\sqrt{V_{Y,H}}\le2\sqrt{2K_{\mathrm{term}}}$, shows that
+$T\ge16000\,I^2K_{\mathrm{term}}/\varepsilon^2$ suffices as well. If
+$K_{\mathrm{term}}=0$, monotonicity implies that each player has one reachable
+action at every stage, and every pair has gap zero.
+
+\emph{Lower bound.} Construct the two trees of
+Corollary~\ref{cor:exactprofile} with the prescribed counts and choose a
+player with $k=K_{\mathrm{term}}+1$ terminal prefixes. In game $j$ the
+terminal payoff is Bernoulli with mean $\frac12+4\varepsilon$ on prefix $j$
+and mean $\frac12$ on the others, complemented if the player minimizes. Each
+episode reveals one Bernoulli outcome, so the change of measure of
+Theorem~\ref{thm:depthbudgets} applies with $d=1$ and $k$ arms and gives the
+necessary budget $(k-1)\ln(1/\delta)/(128\varepsilon^2)$ for
+$0<\varepsilon\le\frac1{16}$ and $0<\delta\le\frac18$. The trees are the same
+in all these games, so revealing them does not change the likelihood ratios.
+\hfill$\square$
+
+For the two games of Figure~\ref{fig:hard}(a), the player has two terminal
+actions when it chooses at the first stage and $H+1$ when it chooses at the
+last. With a terminal payoff the rates are therefore
+$\widetilde\Theta(1/\varepsilon^2)$ and $\widetilde\Theta(H/\varepsilon^2)$, as
+listed in Table~\ref{tab:settings}.
+
+\subsection{Pooled Labels: Minimax Part of Proposition~\ref{prop:pool}}\label{app:compression}
+
+At a given stage a private signal may distinguish many information sets at
+which only one action is legal. For example, suppose the player chooses one
+of $k$ arms, receives a private signal in $\{1,\dots,m\}$ and then takes only
+forced moves. There are $km$ actions at each later stage but only $k$ labels.
+Pooling combines the observations of each arm across signals, even if the
+loss depends on the signal. The regret statement was proved in
+Appendix~\ref{app:variants}. Let $D_{i,h}$ be the number of reachable labels
+of player $i$ at stage $h$.
+
+\emph{Upper bound.} Every reachable label at a stage $h<H$ has a reachable
+continuation at the next stage. If the next move is forced it keeps $s$; if
+it is strategic, perfect recall identifies the preceding strategic action
+from the new information set. The continuation thus determines the preceding
+label, so $D_{i,h}$ is nondecreasing in $h$. A first strategic choice has at
+least two actions, which have distinct labels at all later stages; hence
+$D_{i,h}=1$ only if the sole label is $(h,\bot)$, whose mass is constant.
+For nondecreasing bounds $a_{i,h}$ on $D_{i,h}$ we omit the stages with
+$a_{i,h}=1$ and use $W_{i,h}\le D_{i,h}\le a_{i,h}$ in the upper-bound argument
+of Theorem~\ref{thm:depthbudgets}.
+
+\emph{Lower bound.} The game in the proof of Theorem~\ref{thm:depthbudgets}
+has one reachable label per stage before the choice and $k$ per stage from
+the choice on, so it satisfies the bounds on labels and gives the same lower
+bound. For exact counts consider the trees of
+Corollary~\ref{cor:exactprofile}. Two distinct prefixes at the same stage
+first differ at an information set with at least two actions, because
+neither chance nor the opponent influences the player's path, and later
+strategic information sets identify this first difference. The two prefixes
+thus have distinct labels, and the number of labels at each stage equals the
+prescribed number of actions. The same remarks apply to the terminal
+variant. \hfill$\square$

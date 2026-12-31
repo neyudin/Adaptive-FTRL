@@ -1,0 +1,179 @@
+% ---------------------------------------------------------------------------
+\section{Total Action Budgets and Branching Trees}\label{app:caps}
+% ---------------------------------------------------------------------------
+
+This appendix proves the last two rows of Table~\ref{tab:settings}. The first
+concerns classes of games described by the total number of actions of each
+player, the description used by \citet{fiegel23}. The second concerns trees
+in which every menu offers a choice.
+
+\subsection{Total Action Budgets}
+
+Let $a,b\ge H$ be integer upper bounds on the total numbers of reachable
+actions of players $X$ and $Y$; a forced move counts once at each distinct
+information set. At least one action per stage is unavoidable, so the excess
+budgets are $E_X=a-H$ and $E_Y=b-H$. Put
+\[
+ E=\max\{E_X,E_Y\},\qquad d=\min\{E,H\},\qquad
+ K(v)=(v-H)\min\{v-H,H\},\qquad D=K(a)+K(b).
+\]
+The number $d$ bounds how many stages can remain when the first choice
+occurs. For $E>0$ let
+\[
+ k=1+\lfloor E/d\rfloor,\qquad\theta=1-\frac1{\lfloor k/2\rfloor+1}\ \ge\frac12 .
+\]
+Write $N^\star(\varepsilon,\delta)$ for the smallest budget for which some
+learning rule is $(\varepsilon,\delta)$-correct on every game satisfying
+these budgets.
+
+\begin{theorem}[Complexity under total action budgets]\label{thm:cap-complexity}
+If $E>0$, $0<\delta\le\frac18$ and $0<\varepsilon<d/2$, then
+$N^\star(\varepsilon,\delta)=\widetilde\Theta(D/\varepsilon^2)$. For $E>0$,
+the following bounds hold over the indicated ranges. Both lower bounds
+assume $0<\delta\le\frac18$.
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item Algorithm~\ref{alg:player}, which takes only $T$, $H$ and $\delta$ as
+inputs, is $(\varepsilon,\delta)$-correct for every $\varepsilon>0$ and
+$\delta\in(0,1)$ whenever $T\ge8\,\Gamma_T^2D/\varepsilon^2$, with
+$\Gamma_T=22I+25I^2$, and for $\varepsilon\le30$ whenever
+$T\ge8000\,I^2D/\varepsilon^2$.
+\item For $0<\varepsilon\le d/16$ every $(\varepsilon,\delta)$-correct rule
+needs at least $D\ln(1/(4\delta))/(512\,\varepsilon^2)$ episodes.
+\item For $d/16\le\varepsilon<\theta d$ it needs at least
+$3D/(4096\,\varepsilon^2)$ episodes.
+\end{enumerate}
+The lower bounds hold for a learner that observes both players'
+trajectories. If $E=0$, every pair of strategies is an equilibrium.
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound.}
+Fix a player whose tree has $v$ actions. If the player never has a choice,
+its regret is zero. Otherwise let $h_0$ be the first stage at which it can
+choose between at least two actions and set $s=H-h_0+1$. By
+Corollary~\ref{cor:strategic}, with probability at least $1-\delta$ the regret
+of each such player is at most $\Gamma_T\sum_{h=h_0}^{H}\sqrt{TV_h}$. Let $A_h$ be the
+number of its reachable actions at stage $h$. Two actions of the first
+strategic menu have reachable continuations at every later stage, and perfect
+recall distinguishes them, so $A_h\ge2$ for $h\ge h_0$. Each of the last $s$
+stages therefore uses at least one of the $v-H$ excess actions, which gives
+$s\le\min\{v-H,H\}$. The earlier $H-s$ stages contain at least one action
+each, so $\sum_{h=h_0}^{H}A_h\le v-H+s\le2(v-H)$. By the Cauchy--Schwarz
+inequality,
+\[
+ \sum_{h=h_0}^H\sqrt{V_h}\le\sqrt{s\sum_{h=h_0}^HA_h}\le\sqrt{2K(v)} .
+\]
+Since $K$ is nondecreasing, adding the two regrets bounds the gap of the
+average plans by
+$\Gamma_T\sqrt2\,(\sqrt{K(a)}+\sqrt{K(b)})/\sqrt T\le2\,\Gamma_T\sqrt{2D/T}$,
+which is at most $\varepsilon$ when $T\ge8\,\Gamma_T^2D/\varepsilon^2$. The same
+counts give $\sum_{i\in\{X,Y\}}\sum_{h\in S_i}\sqrt{V_{i,h}}\le\sqrt{2K(a)}+\sqrt{2K(b)}\le2\sqrt D$,
+and the remark after Corollary~\ref{cor:strategic} yields the second budget,
+since the square of this bound is $4D$.
+
+\emph{Lower-bound game.}
+Give the player with excess budget $E$ a single information set with $k$
+actions at stage $H-d+1$. Each action is one bandit arm. All earlier moves
+are forced, and each arm leads to a separate chain of forced moves through
+stage $H$. The active player has $H-d+dk=H+d(k-1)\le H+E$ actions; the other
+player has one information set and one action at each stage. For a
+maximizing active player the first $H-d$ rewards are zero. In each episode
+the outcome of the chosen arm is paid at each of the last $d$ stages, so an
+episode supplies one binary observation. If the active player minimizes we
+complement the rewards. All games of the construction have identical menus
+and satisfy both budgets. By the definitions of $D$ and $k$,
+\[
+ D\le2Ed,\qquad k-1=\lfloor E/d\rfloor\ge\frac E{2d}.
+\]
+
+\emph{Lower bound for $0<\varepsilon\le d/16$.}
+We follow \citet[Thm.~C.2]{fiegel23}. Fix a learner with budget $N$ that is
+$(\varepsilon,\delta)$-correct on the class. Let $P_0$ be the law of its
+record when all arms are Bernoulli with mean $\frac12$, and $P_j$ the law
+when arm $j$ has mean $\frac12+\alpha$ with $\alpha=4\varepsilon/d\le\frac14$.
+Write $\omega_j$ for the probability of arm $j$ under the recommendation. In
+game $j$ the gap is $d\alpha(1-\omega_j)$, so accuracy $\varepsilon$ requires
+$\omega_j\ge\frac34$, and the event $F_j=\{\omega_j>\frac12\}$ satisfies
+$P_j(F_j)\ge1-\delta$. The events $F_j$ are disjoint, so at least $k-1$
+indices satisfy $P_0(F_j)\le\frac12$. Let $N_j$ be the number of pulls of arm
+$j$. As in Appendix~\ref{app:profile},
+\[
+ D_{\mathrm{KL}}(P_0\|P_j)=\E_0[N_j]\,\mathrm{kl}\bigl(\tfrac12,\tfrac12+\alpha\bigr)\le4\alpha^2\,\E_0[N_j],
+\]
+because $\mathrm{kl}(\frac12,\frac12+\alpha)=-\frac12\ln(1-4\alpha^2)\le\frac23\cdot4\alpha^2$ for
+$4\alpha^2\le\frac14$, as in Appendix~\ref{app:profile}. For any of the $k-1$ indices with $P_0(F_j)\le\frac12$,
+\[
+ D_{\mathrm{KL}}(P_0\|P_j)\ge\mathrm{kl}\bigl(P_0(F_j),P_j(F_j)\bigr)\ge\tfrac12\ln\frac1\delta-\ln2=\tfrac12\ln\frac1{4\delta} ,
+\]
+using $P_0(F_j^{\mathsf c})\ge\frac12$, $P_j(F_j^{\mathsf c})\le\delta$ and the
+bound $\ln2$ on the binary entropy. Summing over these indices, using
+$\sum_{j=1}^{k}\E_0[N_j]\le N$ and $4\alpha^2=64\varepsilon^2/d^2$, yields
+\[
+ N\ge\frac{(k-1)d^2}{128\,\varepsilon^2}\ln\frac1{4\delta}\ge\frac{D}{512\,\varepsilon^2}\ln\frac1{4\delta},
+\]
+where the last step uses $(k-1)d^2\ge\frac{Ed}2\ge\frac D4$.
+
+\emph{Lower bound for $d/16\le\varepsilon<\theta d$.}
+Now let arm $j$ always pay one and every other arm always pay zero. Fix the
+learner's random choices and follow its actions when every observed reward
+is zero. It can test at most $N$ distinct arms. Whenever $j$ is untested, the
+learner observes this same record and returns the same arm distribution
+$\omega$. Its gap in game $j$ is $d(1-\omega_j)$, so accuracy $\varepsilon$
+requires $\omega_j\ge1-\varepsilon/d$. For $\varepsilon<\theta d$ this
+threshold exceeds $1/(\lfloor k/2\rfloor+1)$, and at most $\lfloor k/2\rfloor$
+arms can receive that much probability. Averaging over a uniform choice of
+$j$ and then over the learner's random choices gives
+\[
+ 1-\delta\le\frac{N+\lfloor k/2\rfloor}{k},\qquad\text{hence}\qquad N\ge\frac{3k}8 .
+\]
+If $\varepsilon\ge d/16$, then $D\le2Ed\le2kd^2\le512\,k\,\varepsilon^2$, which
+proves the third claim. Since $\theta\ge\frac12$, the three claims cover
+every $0<\varepsilon<d/2$. If $E=0$ both players have only forced moves.
+For $a+b=C\ge4H$ we have $E\ge C/2-H\ge C/4\ge H$, so $d=H$ and
+$D\ge EH\ge HC/4$. This yields the total-action lower bound in
+Table~\ref{tab:rates} for $0<\varepsilon\le H/16$.
+\end{proof}
+
+\paragraph{Remark.}
+For $d/16\le\varepsilon\le d/3$ the dependence on $\delta$ can be restored.
+Let arm $j$ pay one with probability $\frac34$ and all other arms pay zero. A
+recommendation with gap at most $\varepsilon$ must give arm $j$ probability
+at least $1-4\varepsilon/(3d)>\frac12$. Fix the learner's random choices and
+let $n_j$ be the number of pulls of arm $j$ on the all-zero record. For at
+least $k-1$ values of $j$ the recommendation on that record gives arm $j$
+insufficient probability, and in each such game the all-zero record occurs
+with probability $4^{-n_j}$. Averaging over a uniform $j$ and the learner's
+random choices, and using the convexity of $t\mapsto4^{-t}$ with
+$\sum_{j=1}^{k}n_j\le N$,
+\[
+ \delta\ge\frac{k-1}k\,4^{-N/(k-1)},\qquad
+ N\ge\frac{k-1}{\ln4}\ln\frac{k-1}{k\,\delta}\ge\frac{D}{1024\,\varepsilon^2\ln4}\ln\frac1{2\delta}.
+\]
+
+\subsection{Branching Trees}
+
+\begin{corollary}[Branching at every stage]\label{cor:branch}
+Suppose every reachable menu of both players has at least two actions and
+every action before stage $H$ has a reachable continuation. Then
+Algorithm~\ref{alg:player} is $(\varepsilon,\delta)$-correct whenever
+$T\ge24\,\Gamma_T^2\,C/\varepsilon^2$, and for $\varepsilon\le30$ whenever
+$T\ge47000\,I^2\,C/\varepsilon^2$.
+\end{corollary}
+\begin{proof}
+Different actions at stage $h$ have different continuations at stage $h+1$,
+each with at least two actions, so $A_{i,h+1}\ge2A_{i,h}$ and
+$A_{i,h}\le2^{-(H-h)}A_{i,H}$. Summing the geometric series,
+\[
+ \sum_{h=1}^H\sqrt{V_{i,h}}\le\sqrt{A_{i,H}}\sum_{m=0}^{\infty}2^{-m/2}=\frac{\sqrt2}{\sqrt2-1}\sqrt{A_{i,H}}=(2+\sqrt2)\sqrt{A_{i,H}}\le(2+\sqrt2)\sqrt{C_i},
+\]
+where $C_i$ is the number of actions of player $i$. By
+Corollary~\ref{cor:strategic} and~\eqref{eq:online-to-batch} the gap is at most
+$(2+\sqrt2)\,\Gamma_T(\sqrt{C_X}+\sqrt{C_Y})/\sqrt T\le(2+\sqrt2)\,\Gamma_T\sqrt{2C/T}$, and
+$2(2+\sqrt2)^2=12+8\sqrt2<24$ because $\sqrt2<\frac32$. For the second budget apply the
+remark after Corollary~\ref{cor:strategic} with $\Sigma_0=(2+\sqrt2)\sqrt{2C}$; then
+$2000\,\Sigma_0^2=(24000+16000\sqrt2)\,C<47000\,C$, because $\sqrt2<\frac{23}{16}$.
+\end{proof}
+
+\citet[Thm.~4.4]{fiegel23} obtained the rate $\widetilde O(C/\varepsilon^2)$
+for known trees with fixed menu sizes; the corollary shows that it holds for
+unknown trees as well.

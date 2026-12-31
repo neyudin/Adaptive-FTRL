@@ -1,0 +1,37 @@
+% Text equivalents for Computer Modern math in pdfTeX.
+% Delimiter sizes affect appearance only, so every size copies as the same character.
+\ifdefined\pdfglyphtounicode
+  \pdfgentounicode=1
+  \pdfglyphtounicode{Delta}{0394}
+  \pdfglyphtounicode{Omega}{03A9}
+  \pdfglyphtounicode{mu}{03BC}
+  \pdfglyphtounicode{mapsto}{21A6}
+  \pdfglyphtounicode{summationtext}{2211}
+  \pdfglyphtounicode{summationdisplay}{2211}
+  \pdfglyphtounicode{producttext}{220F}
+  \pdfglyphtounicode{productdisplay}{220F}
+  \pdfglyphtounicode{uniontext}{22C3}
+  \pdfglyphtounicode{hatwide}{02C6}
+  \pdfglyphtounicode{tildewide}{02DC}
+  \pdfglyphtounicode{radicalbt}{23B7}
+  \pdfglyphtounicode{radicalvertex}{23D0}
+  \pdfglyphtounicode{radicaltp}{231C}
+  \pdfglyphtounicode{bracehtipdownleft}{23DF}
+  \pdfglyphtounicode{bracehtipdownright}{23DF}
+  \pdfglyphtounicode{bracehtipupleft}{23DE}
+  \pdfglyphtounicode{bracehtipupright}{23DE}
+  \begingroup
+  \def\mapmathsize#1#2{%
+    \pdfglyphtounicode{#1big}{#2}%
+    \pdfglyphtounicode{#1Big}{#2}%
+    \pdfglyphtounicode{#1bigg}{#2}%
+    \pdfglyphtounicode{#1Bigg}{#2}}
+  \mapmathsize{parenleft}{0028}
+  \mapmathsize{parenright}{0029}
+  \mapmathsize{bracketleft}{005B}
+  \mapmathsize{bracketright}{005D}
+  \mapmathsize{braceleft}{007B}
+  \mapmathsize{braceright}{007D}
+  \mapmathsize{radical}{221A}
+  \endgroup
+\fi

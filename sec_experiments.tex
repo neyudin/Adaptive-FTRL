@@ -1,0 +1,34 @@
+We compare \ours{} with the two published methods for unknown trees, IXOMD and Adaptive FTRL, and with Balanced FTRL, which needs the tree and serves as a reference. The main comparison uses the published parameter formulas with $\delta=0.05$. Each budget $T$ is a separate run, and we report the exact Nash gap of the average plans as the mean over five seeds with a $95\%$ Student-$t$ interval (details in Appendix~\ref{app:experiments}). The code of the experiments is in \codesource.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_profile.pdf}
+\caption{Scaling with the horizon in the two games of Figure~\ref{fig:hard}(a): the smallest budget on a doubling grid at which the mean gap over five seeds is at most $\varepsilon=\frac1{16}$. The dotted line is the lower bound of Theorem~\ref{thm:profile} for $\delta=0.05$.}\label{fig:profile}
+\end{figure}
+
+\paragraph{Scaling with the horizon.}
+Figure~\ref{fig:profile} compares the budgets on the two hard instances of Figure~\ref{fig:hard}(a), for which Theorem~\ref{thm:profile} gives $\Phi=H^2$ and $\Phi=H$. The fitted exponents of $H$ for \ours{} are $\numrootrepslopeda$ for the early choice and $\numlateslopeda$ for the late one. Among methods that do not know the tree, \ours{} needs the smallest budget or ties for it in $\numprofilewins$ of the ten cases. Adaptive FTRL needs $4$ to $64$ times as many episodes. The budget of \ours{} stays within a factor of two of that of Balanced FTRL.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\caption{Nash gap of the average plans, in units of $10^{-2}$ of the payoff range, after $T$ episodes of self-play with the prescribed parameters: mean $\pm$ half-width of the $95\%$ confidence interval over five seeds. Bold: smallest mean among the methods that do not know the tree; a dash: not run.}\label{tab:bench}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llcccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{tree unknown} & tree known\\
+\cmidrule(lr){3-5}\cmidrule(l){6-6}
+ & $T$ & \ours{} & Adaptive & IXOMD & Balanced\\
+\midrule
+\tableinput{generated/tab_bench.tex}
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Card games.}
+Table~\ref{tab:bench} covers Kuhn poker ($12$ actions per player), Leduc poker ($1092$) and Liar's dice with four-sided dice ($1020$), the families used by \citet{fiegel23}. These games pay at the end, so \ours{} runs in its terminal form (Corollary~\ref{cor:terminal}). For $T\ge10^5$ it has the smallest gap among the methods that do not know the tree in every row, at $T=10^7$ by factors of $\numratiokuhnadaptiveTseven$, $\numratioleducadaptiveTseven$ and $\numratioliarsfouradaptiveTseven$ against Adaptive FTRL. On Leduc poker we estimate that Adaptive FTRL and IXOMD need $\numepisoderatioleducadaptive$ and $\numepisoderatioleducixomd$ million episodes to match \ours{} at $10^6$ (interpolation from Table~\ref{tab:large}). At $T=10^4$ all methods are still close to uniform play on the two larger games, and Adaptive FTRL is slightly ahead.
+
+\paragraph{Constants and cost.}
+The prescribed exploration offsets are conservative for every method. Selecting rate and offset multipliers in hindsight for each game and budget, as in \citet{fiegel23}, improves every method. Among the methods that do not know the tree, \ours{} has the smallest mean gap in $\numtunedwins$ of $\numtunedrows$ cases. In all six, its interval overlaps that of its closest competitor by mean gap (Table~\ref{tab:tune}). Most of the advantage in Table~\ref{tab:bench} is thus an advantage of the prescribed parameters, the ones a learner can use without a search. One episode of \ours{} costs about $\numusleducda\,\mu$s on Leduc poker, against less than $1\,\mu$s for the path updates, which reach the same target sooner on this game. The savings in episodes matter most when sampling is expensive.
+
+\paragraph{Further results.}
+On the continue-or-exit game the terminal form of \ours{} reaches the target in $500H$ episodes for $4\le H\le64$ on our grid. Adaptive FTRL takes $32$ to $256$ times as many episodes. The general form is ahead only for $H\le8$. Theorem~\ref{thm:comb} concerns larger horizons. A unit prior count in the place of~\eqref{eq:rate} worsens the gap by factors of up to $\numablunitmax$, and pooling removes the dependence on the number of private signals (Appendix~\ref{app:experiments}).

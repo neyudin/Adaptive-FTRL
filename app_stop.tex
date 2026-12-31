@@ -1,0 +1,253 @@
+% ---------------------------------------------------------------------------
+\section{Unknown Budgets: Stopping Rules and the Gap Before Training}\label{app:stop}
+% ---------------------------------------------------------------------------
+
+Algorithm~\ref{alg:player} takes the budget $T$ as an input, and the budget
+that suffices for a target accuracy depends on the size of the tree, which
+the players do not know. This appendix shows how the players can decide when
+to stop, what it costs to require that they stop together without
+communicating, and how accurate they can be without any training.
+
+\subsection{A Stopping Rule with One Public Bit per Player per Epoch}
+
+A player who does not know the size of its tree can still evaluate the
+right-hand side of~\eqref{eq:reg} from its own observations. For a run of $T$
+episodes with failure probability $\alpha\in(0,1)$, let
+$I_\alpha=\ln(4HT\log_2(8+28T)/\alpha)$ and
+\[
+ \mathcal B_i(T,\alpha)=\frac{22\,I_\alpha}{\sqrt T}\sum_{h=1}^H\sqrt{V_{i,h}}+\frac{25\,I_\alpha^2}{T}\sum_{h=1}^HV_{i,h},
+\]
+where $V_{i,h}$ counts the distinct actions sampled by player $i$ at stage
+$h$ in this run. By Theorem~\ref{thm:regret}, with probability at least
+$1-\alpha$ both players satisfy $\Reg_i(T)/T\le\mathcal B_i(T,\alpha)$.
+By~\eqref{eq:online-to-batch} it suffices that each of the two bounds is at
+most $\varepsilon/2$. The difficulty is that neither player sees the other's
+bound.
+
+\begin{proposition}[Stopping with one public bit per player and epoch]\label{prop:readiness}
+Suppose both players know $H$, $\varepsilon>0$ and $\delta\in(0,1)$. Divide
+training into epochs $j=0,1,\dots$. In epoch $j$ both players restart
+Algorithm~\ref{alg:player} with budget $T_j=2^j$ and failure probability
+$\delta_j=\delta/2^{j+1}$. At the end of the epoch each player announces one
+bit indicating whether $\mathcal B_i(T_j,\delta_j)\le\varepsilon/2$ for its counts of
+this epoch. The players stop at the first epoch in which both bits are
+positive and return their average plans of that epoch. The following guarantees hold.
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item With probability at least $1-\delta$ the gap of the returned plans is
+at most $\varepsilon$.
+\item Let $j_*$ be the first epoch in which both tests pass with the numbers
+$A_{i,h}$ of reachable actions in place of the sampled counts. The players
+stop after at most $2^{j_*+1}-1$ episodes.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+Generate independent randomness for all epochs in advance. By
+Theorem~\ref{thm:regret} the two regret bounds of epoch $j$ fail with
+probability at most $\delta_j$, and $\sum_{j=0}^{\infty}\delta_j=\delta$. With
+probability at least $1-\delta$ all epochs satisfy their bounds, including the
+epoch selected by the tests, in which the two bounds add up to at most
+$\varepsilon$. For the second claim, the counts never exceed the numbers of
+reachable actions and $\mathcal B_i$ is nondecreasing in the counts. Because
+the tree is finite and $\mathcal B_i(2^j,\delta/2^{j+1})\to0$ as $j\to\infty$
+for fixed counts, $j_*$ is finite, both tests pass in epoch $j_*$ at the
+latest, and the epochs up to $j_*$ contain $\sum_{j=0}^{j_*}2^j=2^{j_*+1}-1$
+episodes.
+\end{proof}
+
+For $0<\varepsilon\le H$, both tests pass once
+$T_j\ge8000\,I_{\delta_j}^2HC/\varepsilon^2$. Indeed,
+$\sum_{h=1}^{H}\sqrt{V_{i,h}}\le\sqrt{HC}$ and $\sum_{h=1}^{H}V_{i,h}\le C$,
+so the first term of $\mathcal B_i$ is then at most $22\varepsilon/\sqrt{8000}<\varepsilon/4$,
+because $88^2=7744<8000$, and the second at most $25\varepsilon^2/(8000H)\le\varepsilon/320$.
+At budget $T_j$ we have $I_{\delta_j}=I_\delta+\ln(2T_j)$.
+The confidence split thus changes the logarithm by at most a constant
+factor, and the total budget is less than twice the last epoch's budget.
+
+\subsection{The Cost of Stopping Together without Messages}
+
+If each player uses its own stopping time and the two times must agree, the
+player who sees less limits how early both can stop. This happens even with
+a single stage and a publicly observed reward.
+
+\begin{proposition}[Common stopping time without communication]\label{prop:clock}
+Let $H=1$ and fix an integer $M\ge4$. The row player privately observes its
+menu of $n$ actions, called arms, with $1\le n\le M$. The column player
+always sees the same singleton menu. Both players observe the realized
+reward, and the row player alone observes the sampled arm. The players may
+share a random seed. Suppose their stopping times depend on their own records
+and agree almost surely on every game; denote the common value by $\tau$. For
+$0<\varepsilon\le\frac1{16}$ and $0<\delta\le\frac18$, assume that on each
+game the probability of stopping and returning a gap above $\varepsilon$ is
+at most $\delta$. Let $\E_{1\times1}$ denote expectation in the game where both
+players have one action and the rewards are independent fair coin flips.
+Then
+\[
+ \E_{1\times1}\,\tau\ \ge\ \frac{M\ln(1/\delta)}{128\,\varepsilon^2}.
+\]
+\end{proposition}
+\begin{proof}
+Consider the game with $M$ row arms, each giving an independent fair
+Bernoulli reward, and let $\Pr_0$, $\E_0$ refer to it. The column player's
+menu and sequence of rewards have the same joint law with its random
+choices, including the shared seed, as in the one-arm game, so its stopping
+time has the same distribution in the two games. Since the players stop
+together, $\E_{1\times1}\tau=\E_0\tau$, which we may assume finite.
+
+For $j=1,\dots,M$ let $\Pr_j$ be the law when arm $j$ has mean
+$\frac12+4\varepsilon$ and the other arms remain fair. If the recommended row
+distribution gives mass $\pi_j$ to arm $j$, its gap in this game is
+$4\varepsilon(1-\pi_j)$. Let $B_j=\{\tau<\infty,\ \pi_j<\frac34\}$. Then
+$\Pr_j(B_j)\le\delta$, while under $\Pr_0$ the rule stops almost surely and
+at most one arm has recommended probability at least $\frac34$, so
+$\sum_{j=1}^{M}\Pr_0(B_j)\ge M-1$. Let $N_j$ count the pulls of arm $j$ up to the
+stopping time and let $D_0=-\frac12\ln(1-64\varepsilon^2)$ be the relative
+entropy from a fair coin to a coin of mean $\frac12+4\varepsilon$. We claim
+\[
+ D_0\,\E_0N_j\ \ge\ \Pr\nolimits_0(B_j)\ln\frac1\delta-\ln2 .
+\]
+Truncate the stopping time at a fixed integer $m$ and let $N_j(m)$ be the
+number of pulls of arm $j$ up to $\min\{\tau,m\}$. The chain rule for relative
+entropy applied to the two laws up to that time gives $D_0\,\E_0N_j(m)$,
+because only pulls of arm $j$ change the conditional reward law. Keeping only
+the indicator of $B_j\cap\{\tau\le m\}$ cannot increase the relative entropy,
+and if this event has probabilities $p$ and $q\le\delta$ under $\Pr_0$ and
+$\Pr_j$, its binary relative entropy is at least $p\ln(1/\delta)-\ln2$.
+Letting $m\to\infty$ gives the claim by monotone convergence
+\citep[Lemma~1]{kaufmann16}. Summing over $j$ and using $\sum_{j=1}^{M}N_j=\tau$,
+\[
+ D_0\,\E_0\tau\ \ge\ (M-1)\ln\frac1\delta-M\ln2\ \ge\ \frac{5M}{12}\ln\frac1\delta ,
+\]
+where the second inequality uses $\ln2\le\frac13\ln\frac1\delta$ for $\delta\le\frac18$
+and $(M-1)-\frac M3\ge\frac{5M}{12}$ for $M\ge4$. Finally
+$64\varepsilon^2\le\frac14$ gives $D_0\le\frac23\cdot64\varepsilon^2=128\varepsilon^2/3$.
+\end{proof}
+
+No training is needed in the one-arm game. Yet without communication
+the \emph{expected} stopping time there grows at least linearly in $M$.
+With one public bit from each player per epoch, the time bound in
+Proposition~\ref{prop:readiness} for this game is independent of $M$.
+
+\paragraph{A rarely observed menu.}
+Even a learner with both players' observations may need many episodes to
+detect a rare choice. Consider a game with singleton menus and zero rewards
+at all $H$ stages, and let $\tau$ be the learner's stopping time and $\E_0$
+the expectation in this game. We can assume $\E_0\tau<\infty$, since
+otherwise the lower bound is immediate. In each of two alternative games the row
+player sees a binary menu at the first stage with probability $p\in(0,1)$,
+independently across episodes. One action yields reward one at each of the
+$H$ stages and the other yields zero; the two alternatives interchange the
+actions. When the binary menu does not appear, the observations are those of
+the singleton game. If the recommendation gives the first action probability
+$r$ at the binary menu, the two gaps are $Hp(1-r)$ and $Hpr$, with sum $Hp$.
+Fix the learner's seed and use the same menu draws in both alternatives.
+With probability $(1-p)^\tau$ the binary menu never appears before the
+learner stops, and it then makes the same recommendation in both games; for
+$Hp>2\varepsilon$ its gap exceeds $\varepsilon$ in at least one of them. If
+the probability of stopping with a gap above $\varepsilon$ is at most
+$\delta$ in each alternative, Jensen's inequality gives
+$2\delta\ge\E_0[(1-p)^\tau]\ge(1-p)^{\E_0\tau}$. For $0<\varepsilon\le H/6$
+take $p=3\varepsilon/H\le\frac12$; since $-\ln(1-p)\le2p$,
+\[
+ \E_0\,\tau\ \ge\ \frac H{6\,\varepsilon}\ln\frac1{2\delta},\qquad0<\delta<\tfrac12 .
+\]
+
+\subsection{The Nash Gap Before Training}\label{app:zero}
+
+Suppose the players must recommend strategies before observing any episode.
+A recommendation may specify how to act when a menu is revealed during play;
+for example, each player can choose uniformly on the current menu, which is
+what Algorithm~\ref{alg:player} does at a new information set. We determine
+the worst-case gap of this rule and show that no recommendation has a smaller
+worst-case expected gap.
+
+Let $E_X,E_Y$ be nonnegative integers. The row and column players have at
+most $H+E_X$ and $H+E_Y$ reachable actions. To see how extra actions use the
+budget, fix a path and write $1+k_j$ for one player's menu size at stage $j$.
+For $k=(k_1,\dots,k_H)\in\mathbb Z_{\ge0}^H$ define
+\[
+ B(k)=\sum_{j=1}^H(H-j+1)\,k_j,\qquad p_k(h)=\prod_{j=1}^h(1+k_j)^{-1}.
+\]
+Each of the $k_j$ alternatives to the prescribed action needs a distinct
+continuation at every remaining stage, including $j$, so $B(k)$ is the
+minimum number of extra actions that allows these menu sizes. The product
+$p_k(h)$ is the mass of the prescribed actions through stage $h$ under
+uniform play.
+
+\begin{theorem}[Expected gap before the first episode]\label{thm:zeroradius}
+Among learners that recommend strategies before observing any trajectory,
+the minimax expected Nash gap over games with at most $H+E_X$ and $H+E_Y$
+actions is
+\begin{equation}\label{eq:zeroradius}
+ R_H(E_X,E_Y)=\max_{k,\ell\in\mathbb Z_{\ge0}^H:\ B(k)\le E_X,\ B(\ell)\le E_Y}\ \sum_{h=1}^H\bigl(1-\min\{p_k(h),p_\ell(h)\}\bigr),
+\end{equation}
+where the expectation is over the learner's choice of a pair of strategies.
+Uniform play at every menu guarantees a gap of at most $R_H(E_X,E_Y)$ in
+every game.
+\end{theorem}
+\begin{proof}
+\emph{Upper bound.}
+Let $u_X,u_Y$ be the uniform plans. Fix pure plans $q_X,q_Y$ and the outcomes
+of chance at every history. They determine a path with menu sizes
+$1+k_j$ and $1+\ell_j$. There are $\sum_{j=1}^{h}k_j$ ways for the row player
+to depart from this path for the first time by stage $h$, and each departure
+extends to a legal prefix of length $h$. Perfect recall distinguishes the
+last actions of these prefixes from one another and from the action of the
+path at stage $h$. Summing the resulting lower bound $1+\sum_{j=1}^{h}k_j$ on
+the number of actions over $h$ gives $H+B(k)\le H+E_X$, and similarly
+$B(\ell)\le E_Y$.
+
+Let $r_h$ be the row reward at stage $h$ on the fixed path. Under
+$(q_X,u_Y)$ the players follow the path through $h$ with probability
+$p_\ell(h)$, and off the path the reward is at most one. Under $(u_X,q_Y)$
+the probability is $p_k(h)$, and off the path the reward is at least zero.
+The difference of the expected stage rewards is therefore at most
+\[
+ \bigl[1-p_\ell(h)(1-r_h)\bigr]-p_k(h)\,r_h\le1-\min\{p_k(h),p_\ell(h)\},
+\]
+because $(1-r_h)p_\ell(h)+r_hp_k(h)$ is a convex combination. Summing over
+$h$ and averaging over chance gives
+$J(q_X,u_Y)-J(u_X,q_Y)\le R_H(E_X,E_Y)$. Both players have pure best
+responses in a finite game, so this bounds the gap of $(u_X,u_Y)$.
+
+\emph{Lower bound.}
+Choose $k,\ell$ attaining the maximum in~\eqref{eq:zeroradius}. We construct
+a distribution over games from two hidden sequences of actions. At stage $j$
+the hidden row action is uniform on $\{1,\dots,1+k_j\}$ and the hidden column
+action is uniform on $\{1,\dots,1+\ell_j\}$, all draws being independent. Each
+pair of sequences defines a game. As long as a player's previous actions
+agree with its hidden sequence, it receives the full menu at the next stage;
+after the first deviation all its later moves are forced. At stage $h$ the
+row player has one prefix that agrees throughout and one for each possible
+first deviation, hence $1+\sum_{j=1}^{h}k_j$ actions, and the game uses
+exactly $H+B(k)$ and $H+B(\ell)$ actions.
+
+At stages with $p_k(h)\le p_\ell(h)$ the reward is one if the row player has
+followed its hidden sequence through $h$ and zero otherwise. At the other
+stages it is one if the column player has deviated by stage $h$ and zero
+otherwise. In each such game either player can best respond to any opponent
+by following its own hidden sequence. Fix a recommendation and average over
+the hidden sequences. Given agreement up to the previous stage, the next
+hidden action is uniform and independent of the player's history, so the
+probabilities of agreement through $h$ are $p_k(h)$ and $p_\ell(h)$. At a
+stage whose reward depends on the row sequence, a row best response improves
+the expected reward from $p_k(h)$ to one; at the others a column best
+response reduces the expected row reward from $1-p_\ell(h)$ to zero. The sum
+of these gains over the stages equals~\eqref{eq:zeroradius}. Averaging also
+over the learner's choice of recommendation shows that some game has an
+expected gap of at least $R_H(E_X,E_Y)$.
+\end{proof}
+
+\paragraph{Example.}
+Take $H=3$ and $E_X=E_Y=3$. The row budget requires
+$3k_1+2k_2+k_3\le3$, so the products of menu sizes through stages $1,2,3$
+are at most $2,2,4$, and likewise for the column player. With $k=(1,0,0)$ and
+$\ell=(0,1,1)$ the three values of $\min\{p_k(h),p_\ell(h)\}$ are
+$\frac12,\frac12,\frac14$, each the smallest possible, so
+$R_3(3,3)=\frac74$.
+
+\paragraph{When training is necessary.}
+Every Nash gap lies in $[0,H]$. If a learner recommends strategies before
+training and guarantees a gap of at most $\varepsilon\in[0,H]$ with
+probability at least $1-\delta$ on every game, taking expectations gives
+$R_H(E_X,E_Y)\le\varepsilon+(H-\varepsilon)\delta$. Whenever this inequality
+fails, at least one training episode is necessary.

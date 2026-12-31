@@ -1,0 +1,482 @@
+% ---------------------------------------------------------------------------
+\section{Experimental Details and Additional Results}\label{app:experiments}
+% this appendix has many tables and figures: allow more of them on a page
+\setcounter{topnumber}{3}\setcounter{totalnumber}{5}%
+\renewcommand{\topfraction}{0.85}\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.75}%
+% ---------------------------------------------------------------------------
+
+The supplement includes the simulator, job lists, raw results and analysis
+scripts in \texttt{experiments/}. From its top directory, run
+\texttt{python reproduce.py analyze --out ../analysis} to recover the tables
+from the archived observations. To repeat the simulations, run
+\texttt{python reproduce.py simulate --out ../runs}. The README gives
+the software versions and commands for individual experiments.
+
+\subsection{Games, Methods and Protocol}
+
+\paragraph{Card games.}
+\emph{Kuhn poker} \citep{kuhn50} has three cards, an ante of one chip and one
+bet of one chip; each player has $6$ information sets and $12$ actions.
+\emph{Leduc poker} \citep{southey05} has six cards in two suits, two betting
+rounds with bets of two and four chips, at most two raises per round and a
+public card before the second round; we use the rules of OpenSpiel
+\citep{lanctot19}, under which each player has $468$ information sets and
+$1092$ actions. In \emph{Liar's dice} each player privately rolls one die with
+$s$ sides, the players alternately raise a bid on the number of dice showing
+a face, the highest face being wild, until one of them challenges the last
+bid; the winner receives one. With $s=4$ each player has $512$ information
+sets and $1020$ actions. \citet{fiegel23} use $s=6$ ($24{,}570$ actions); our
+generator reproduces this count, and we use $s=4$ so that runs of $10^6$
+episodes with an exact evaluation of the gap remain affordable for all
+methods. If the first player wins $u$, the normalized payoff is
+$\frac12+u/R$, where $R=4$ in Kuhn poker, $26$ in Leduc poker and $2$ in
+Liar's dice. The unit tests check the sizes of all three games against the
+published counts, and the values of Kuhn poker and Leduc poker against
+reference values (Appendix~\ref{app:verification}).
+
+\paragraph{Synthetic games.}
+The continue-or-exit game is that of Section~\ref{sec:separation} with
+$\Delta=\frac12$. In the \emph{early-choice} game the learner chooses one of
+two arms at the first stage, and a Bernoulli outcome with mean
+$\frac12+4\varepsilon/H$ for the better arm and $\frac12$ for the other is
+paid as a loss complement at each of the $H$ stages. In the
+\emph{late-choice} game the learner has $H-1$ forced moves and then chooses
+among $H+1$ arms with means $\frac12+4\varepsilon$ and $\frac12$. Both are
+the lower-bound instances of Theorem~\ref{thm:profile}, with
+$\varepsilon=\frac1{16}$, and the better arm is drawn at random for each
+seed. In the \emph{signal} game the learner chooses one of two arms at
+the first stage. At the second it receives one of $m$ equally likely private
+signals, makes a forced move and incurs a Bernoulli loss of mean $\frac38$
+or $\frac58$, depending only on the arm. In
+all synthetic games the opponent has a single strategy, so the gap of the
+average plan equals the learner's regret divided by $T$.
+
+\paragraph{Methods and their parameters.}
+Let $A$ be the number of actions of a player, $X$ its number of information
+sets, $A_{\max}$ its largest menu and $H$ the largest number of its own
+decisions in one play. All methods use $\delta=0.05$ and the following
+parameters, taken from the theorems of the respective papers.
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \ours{}: Algorithm~\ref{alg:player} with $\kappa=1$, the confidence
+factor~\eqref{eq:I} and $c=4I/(9T)$. The card games pay at the end, so we use
+the terminal form of Corollary~\ref{cor:terminal} ($H=1$ in~\eqref{eq:I}); we
+label the terminal observation by the player's last action in the play.
+This amounts to padding shorter paths with forced moves and assigning
+the added moves the label of that last action. The synthetic games use pooling (Proposition~\ref{prop:pool}), in the general
+form that updates all stages and, where stated, in the terminal form.
+\item Adaptive FTRL \citep[Algorithm~2 and Theorem~5.1]{fiegel23}, uniform
+reference, with $\eta=2\sqrt{\iota T/(vA)}$ and
+$\gamma=\sqrt{2\iota HT/(vA)}$, where $\iota=\ln(3AT/\delta)$ and
+$v=1+\log_2(1+T)$.
+\item IXOMD \citep[Theorem~3]{kozuno21} with learning rate
+$\sqrt{\ln A_{\max}/(THA_{\max})}$ and exploration parameter
+$\sqrt{\iota/(2TA_{\max})}$, where $\iota=\ln(3XA_{\max}/\delta)$.
+Here we supply $X$ and use the maximum menu size for games with varying
+menus. For fixed menu sizes, Remark~4 of \citet{kozuno21} gives the rate
+in Table~\ref{tab:rates} without $X$ as an input.
+\item Balanced FTRL \citep[Algorithm~1 and Theorem~4.1]{fiegel23} with the
+Shannon entropy, learning rate $\sqrt{2H\ln A/(AT)}$ and exploration
+parameter $\sqrt{H\iota/(2AT)}$, $\iota=\ln(3A/\delta)$. It receives the
+tree, from which it computes its balanced policy.
+\end{itemize}
+Adaptive FTRL and IXOMD have closed-form updates along the sampled path,
+which we implement directly. For \ours{} and Balanced FTRL
+we use the solver of Appendix~\ref{app:solver} with a target residual of
+$10^{-7}$. The largest residual recorded after a solve in the runs of
+Table~\ref{tab:bench} was $\nummaxresidual$ (three significant digits).
+Balanced FTRL with Shannon entropy admits a closed-form path update
+\citep{fiegel23}. We solve the full-tree objective with an entropy shift of
+$10^{-14}$, so the timings refer to this implementation and the iterates
+need only approximate the closed-form update. In the card games we assign
+each player's loss to that player's last decision for all methods.
+
+\paragraph{Multipliers.}
+We use the prescribed parameters as our baseline. They are conservative, and \citet{fiegel23} select a
+learning rate for each method and game by a grid search and set the
+exploration parameter to a fixed fraction of it. We vary two factors $(a,b)$ in
+Appendix~\ref{app:tuned}. For \ours{}, we replace $\eta_t(e)$ by
+$a\eta_t(e)$ in~\eqref{eq:weights} and use the resulting rate in
+\eqref{eq:offset} before multiplying the offset by $b$. Thus, at fixed
+counts, the offset is $ab\,g_t(e)$. For the other methods we multiply
+$\eta$ by $a$ and $\gamma$ by $b$ independently. The theoretical guarantees do not extend to arbitrary multipliers.
+
+\paragraph{Protocol.}
+Both players run the same method and observe only their own trajectories.
+Every method takes the budget $T$ as an input, so each budget is a separate
+run. The reported quantity is the exact Nash gap of the pair of average
+plans, computed by a best-response recursion over the full tree. Each
+configuration is repeated with $\numbenchseeds$ seeds unless stated
+otherwise; a seed determines the chance moves and the players' action draws
+through two independent generators, so that runs with the same seed are
+paired across methods as far as their policies allow. We report means and
+two-sided $95\%$ confidence intervals based on Student's $t$ distribution.
+For searches over budgets we report the smallest budget on a doubling grid,
+starting at $250$, at which the mean gap over the seeds is at most the
+target.
+
+\subsection{Card Games with the Prescribed Parameters}\label{app:cards}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_bench.pdf}
+\caption{Nash gap of the average plans against the budget on the three card
+games, with the parameters prescribed by each method's theorem. Points are
+means over five seeds and bars are $95\%$ confidence intervals; each point
+is a separate run. The numbers are those of Tables~\ref{tab:bench}
+and~\ref{tab:large}.}\label{fig:bench}
+\end{figure}
+
+\paragraph{Budgets up to $10^6$.}
+Figure~\ref{fig:bench} displays Tables~\ref{tab:bench} and~\ref{tab:large}.
+On Kuhn poker the gaps of \ours{} and of Balanced FTRL agree within their
+confidence intervals at every budget, and at $T=10^7$ the gap of \ours{} is
+smaller than those of Adaptive FTRL and IXOMD by factors of
+$\numratiokuhnadaptiveTseven$ and $\numratiokuhnixomdTseven$. On Leduc poker
+and Liar's dice uniform play has gaps of $\numuniformgapleduc$ and
+$\numuniformgapliarsfour$, and after $10^4$ episodes no method has moved far
+from it; the gap of Adaptive FTRL is then below that of \ours{} by
+$\numadaptivebelowleducTfour\%$ and $\numadaptivebelowliarsfourTfour\%$. From $10^5$ episodes on \ours{} is ahead of
+both methods for unknown trees, at $10^6$ by factors of
+$\numratioleducadaptiveTsix$ and $\numratioleducixomdTsix$ on Leduc poker and
+of $\numratioliarsfouradaptiveTsix$ and $\numratioliarsfourixomdTsix$ on Liar's
+dice. Balanced FTRL, which knows the tree, has a gap below that of
+\ours{} by $\numbalancedbelowleducTsix\%$ and
+$\numbalancedbelowliarsfourTsix\%$ on these two games at $T=10^6$.
+
+\begin{table}[ht]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{Leduc poker and Liar's dice with the prescribed parameters at
+budgets up to $10^8$ episodes: gap ($\times10^{-2}$, mean and $95\%$ interval
+over five seeds) and mean training time of one run of self-play in seconds
+on one core, without the evaluation of the gap. Bold marks the smallest gap
+among the methods that do not know the tree at the budgets at which all three
+were run, and a dash means that the configuration was not run (one run of
+\ours{} with $10^8$ episodes would take about $\numhoursliarsfourdaTeight$
+to $\numhoursleducdaTeight$ hours). The times for Balanced FTRL refer to the
+solver of Appendix~\ref{app:solver}.}\label{tab:large}
+\begin{tabular}{@{}llcccccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{Gap ($\times10^{-2}$) after $T$ episodes} & \multicolumn{4}{c}{Time (s)}\\
+\cmidrule(lr){3-6}\cmidrule(l){7-10}
+Game & Method & $10^5$ & $10^6$ & $10^7$ & $10^8$ & $10^5$ & $10^6$ & $10^7$ & $10^8$\\
+\midrule
+\tableinput{generated/tab_large.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Why the curves of the baselines are flat.}
+On Leduc poker the gap of Adaptive FTRL is not monotone in the budget
+($\numgapleducadaptiveTfive$, $\numgapleducadaptiveTsix$ and
+$\numgapleducadaptiveTseven$ in units of $10^{-2}$ at $10^5$, $10^6$ and
+$10^7$ episodes). The confidence intervals at $10^5$ and $10^6$ episodes
+are disjoint (Table~\ref{tab:large}). Each budget starts a fresh run.
+The prescribed $\gamma=\sqrt{2\iota HT/(vA)}$ grows with the budget, so the
+initial offset is larger in a longer run. The
+learning rate of IXOMD, $\sqrt{\ln A_{\max}/(THA_{\max})}$, is small for the
+whole run. The multipliers of Appendix~\ref{app:tuned} remove most of both
+effects.
+
+\paragraph{Larger budgets and computing time.}
+Table~\ref{tab:large} continues the three methods for unknown trees to
+$10^7$ episodes and the two methods with path updates to $10^8$. At $10^7$
+episodes the gap of \ours{} is smaller than those of Adaptive FTRL and IXOMD
+by factors of $\numratioleducadaptiveTseven$ and $\numratioleducixomdTseven$
+on Leduc poker and of $\numratioliarsfouradaptiveTseven$ and
+$\numratioliarsfourixomdTseven$ on Liar's dice; it is also smaller than their
+gaps after $10^8$ episodes. To match the gap of \ours{} at $10^6$ episodes,
+we estimate that Adaptive FTRL and IXOMD need about $\numepisoderatioleducadaptive$ and $\numepisoderatioleducixomd$
+million on Leduc poker, and $\numepisoderatioliarsfouradaptive$ and
+$\numepisoderatioliarsfourixomd$ million on Liar's dice. We interpolate
+linearly in $\ln T$ and $\ln\Gap$ between $10^7$ and $10^8$ episodes.
+To estimate the training time, we use the mean time per episode at $10^8$
+for each path update. On this basis \ours{} takes about
+$\numtimeratioleducadaptive$ and $\numtimeratioleducixomd$ times as long
+as Adaptive FTRL and IXOMD on Leduc poker, and
+$\numtimeratioliarsfouradaptive$ and $\numtimeratioliarsfourixomd$ times
+as long on Liar's dice. Table~\ref{tab:timing} gives the cost per episode.
+Figure~\ref{fig:time} shows the gap against the training time for all runs.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_time.pdf}
+\caption{The runs of Figure~\ref{fig:bench} against the mean training time of
+one run of self-play (both players, one core, without the evaluation of the
+gap). For Balanced FTRL we timed the solver of Appendix~\ref{app:solver}.}\label{fig:time}
+\end{figure}
+
+\subsection{Rate and Offset Multipliers Chosen in Hindsight}\label{app:tuned}
+
+Table~\ref{tab:tune} reports, for each method, game and budget, the gap with
+the prescribed parameters and the smallest mean gap over the grid of
+multipliers.
+
+\paragraph{Offsets and rates.}
+Every method attains its smallest mean gap at a reduced offset. The
+selected multiplier $b$ is at most $\numtunedmaxoffset$ in all $\numtunedcases$
+cases, and it is $\frac1{256}$ or $\frac1{4096}$ in $\numtunedsmalloffset$ of
+them. In $\numtunededgeoffset$ cases it is the smallest multiplier of the
+grid, so still smaller offsets may improve the methods further. The offsets
+of the theorems control the upper tail of the loss estimates uniformly over
+all games, which the high-probability analyses need; on these games that
+protection costs more than it gains. The selected rate multipliers lie
+between $\frac14$ and $4$ for \ours{}, Balanced FTRL and Adaptive FTRL, and
+they are $16$ or $64$ for IXOMD, whose prescribed rate is the most
+conservative.
+
+\begin{table}[ht]
+\centering\small
+\caption{Effect of constant factors. ``Prescribed'' is the gap
+($\times10^{-2}$, mean and $95\%$ interval over three seeds) with the
+parameters of the theorems, and ``best'' is the smallest mean over a grid of
+pairs $(a,b)$, with the pair that attains it. For \ours{} the offset
+scales by $ab$ at fixed counts. The values of $b$ are
+$\{\frac1{4096},\frac1{256},\frac1{16},1\}$ for all methods; the rate
+multipliers are $\{\frac14,1,4,16\}$ for \ours{} and Balanced FTRL,
+$\{\frac1{16},\frac14,1,4,16\}$ for Adaptive FTRL and $\{1,4,16,64,256\}$ for
+IXOMD. At $T=10^6$ Balanced FTRL is not run, and on Leduc poker and Liar's
+dice the grid of \ours{} is reduced to rates $\{1,4\}$ and offsets
+$\{\frac1{4096},\frac1{256},\frac1{16}\}$. Bold marks the smallest mean among the methods
+that do not know the tree, separately for the two columns. The multipliers
+are selected in hindsight, separately for each method, game and
+budget.}\label{tab:tune}
+\begin{tabular}{@{}lllccl@{}}
+\toprule
+Game & $T$ & Method & Prescribed & Best in grid & Rate, offset\\
+\midrule
+\tableinput{generated/tab_tune.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Comparison.}
+With the selected multipliers \ours{} has the smallest mean gap among the
+methods that do not know the tree in $\numtunedwins$ of the $\numtunedrows$
+combinations of game and budget, and in the remaining one it is within
+$\numtunedshortfall\%$ of the smallest. In all six cases the intervals for \ours{} and the better of the two
+other methods with unknown trees overlap. These intervals describe the
+three runs at the selected settings. They do not account for the search
+over settings or test the difference between paired means. The multipliers improve \ours{} by factors of
+$\numtunedgainminda$ to $\numtunedgainmaxda$, Adaptive FTRL by
+$\numtunedgainminadaptive$ to $\numtunedgainmaxadaptive$ and IXOMD by
+$\numtunedgainminixomd$ to $\numtunedgainmaxixomd$. The advantage of \ours{}
+in Table~\ref{tab:bench} therefore comes mostly from prescribed parameters
+that are closer to its best ones. At $T=10^6$ on the two larger games \ours{}
+is tuned over fewer grid points than the other methods, which can only work
+against it. The ``best'' column is optimistic for every method, since the
+multipliers are selected on the reported runs, and neither
+Theorem~\ref{thm:regret} nor the theorems of the other methods cover the
+selected values.
+
+\subsection{The Continue-or-Exit Game}
+
+Figure~\ref{fig:comb} and Table~\ref{tab:comb} report the gap at $H=16$ and
+the budgets at which the gap falls to $\frac1{16}$. The terminal form of
+\ours{} keeps statistics only for the $H+1$ labels of the last stage. Its
+budget is $500H$ up to $H=64$ and $1000H$ at $H=128$,
+with a fitted exponent of $\numcombslopedaterm$; Corollary~\ref{cor:terminal}
+predicts linear growth up to logarithmic factors. The general form keeps
+statistics at all stages and pays for them: its bound is of order
+$(\sum_{h=1}^{H}\sqrt{h+1})^2\approx\frac49H^3$, and its fitted exponent is
+$\numcombslopeda$. The general form does not use that the losses of the first
+$H-1$ stages vanish; the terminal form is the right one when the players know
+that only the last reward varies.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_comb.pdf}
+\caption{The continue-or-exit game of Figure~\ref{fig:hard}(b) with
+$\Delta=\frac12$. Left: gap against the budget for $H=16$ (mean and $95\%$
+interval over five seeds; each point is a separate run). Right: the smallest
+budget on a doubling grid at which the mean gap is at most $\frac1{16}$; the
+numbers are those of Table~\ref{tab:comb}.}\label{fig:comb}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\caption{Continue-or-exit game with $\Delta=\frac12$: smallest budget on the
+doubling grid at which the mean gap over five seeds is at most
+$\frac1{16}$. Bold marks the smallest budget among the methods that do not
+know the tree. The last row is the least-squares slope of $\ln T$ against
+$\ln H$ over the rows shown. A dash means that the configuration was not
+run.}\label{tab:comb}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\ours{}} & & & Balanced FTRL\\
+\cmidrule(lr){2-3}
+$H$ & terminal & all stages & Adaptive FTRL & IXOMD & (tree known)\\
+\midrule
+\tableinput{generated/tab_comb.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Adaptive FTRL needs $32$ to $256$ times the budget of the terminal form for
+$H\le64$, with a fitted exponent of $\numcombslopeadaptive$. Compared with
+the general form of \ours{} it needs four times as many episodes for
+$H\le8$, the same number at $H=16$ and half as many at $H=32$, where it is
+also ahead of Balanced FTRL. Theorem~\ref{thm:comb} gives an asymptotic lower bound of order $H^4$
+for a high-probability guarantee at fixed accuracy on this family. The
+table measures a mean over seeds. Moreover, none of its Adaptive FTRL
+runs satisfies $\eta\Delta\le H/2048$, the condition used in the
+second part of Theorem~\ref{thm:published-comb}. We omitted the
+configurations marked by a dash because extrapolating the fitted slopes
+from the last measured budgets gave estimates above $10^7$ episodes per run.
+
+\subsection{Single-Decision Games}
+
+\begin{table}[ht]
+\centering\small
+\caption{Budgets of Figure~\ref{fig:profile}: early-choice and late-choice
+games with $\varepsilon=\frac1{16}$, smallest budget on the doubling grid at
+which the mean gap over five seeds is at most $\frac1{16}$. Bold marks the
+smallest budget among the methods that do not know the tree, and the rows labeled
+``exponent'' give the least-squares slope of $\ln T$ against $\ln H$.}\label{tab:profile}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Game & $H$ & \ours{} & Adaptive FTRL & IXOMD & Balanced FTRL (tree known)\\
+\midrule
+\tableinput{generated/tab_profile.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the early-choice game $\Phi=H^2$, and in the late-choice game $\Phi=H$.
+The budgets of \ours{} have fitted exponents $\numrootrepslopeda$ and
+$\numlateslopeda$. The second exponent exceeds one. Over this range the factor $I^2$
+in the upper bound roughly doubles, and the grid resolves budgets
+only up to a factor of two. Adaptive FTRL has exponents $\numrootrepslopeadaptive$
+and $\numlateslopeadaptive$ and needs $4$ to $64$ times the budget of
+\ours{}. Its prescribed exploration parameter $\gamma$ is of order $\sqrt T$
+in both games, and since one visit increases $1+n_t(e)$ by a factor of at
+most $1+1/\gamma$, an action needs more than $\gamma\ln\gamma$ visits
+before its offset $\gamma/(1+n_t(e))$ falls below one when $\gamma>1$. Among the methods that do not
+know the tree \ours{} needs the smallest budget, or ties for it, in $\numprofilewins$ of the
+ten cases, and its budget is within a factor of two of that of Balanced FTRL
+in all ten.
+
+\subsection{Ablations}
+
+\begin{table}[ht]
+\centering\small
+\caption{Variants of \ours{} on the card games (gap $\times10^{-2}$, mean
+and $95\%$ interval over five seeds; bold marks the smallest mean). The
+second variant uses $\kappa=\sqrt I$ (Corollary~\ref{cor:confidence}). The
+third replaces the rate~\eqref{eq:rate} by the unit-prior rate described in
+the text.}\label{tab:ablate}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Game & $T$ & \ours{} ($\kappa=1$) & $\kappa=\sqrt I$ & unit prior\\
+\midrule
+\tableinput{generated/tab_ablate.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Unit prior.}
+A natural alternative to~\eqref{eq:rate} keeps a prior count of one for
+every action, independently of the stage: the weight of a sampled action is
+$r_{h,t}(1+n_t(e))$ and its offset is $(4I'+\kappa/r_{h,t})/(1+n_t(e))$, with
+$I'=\ln(16H(T+1)^4/\delta)$ and shift $c=1/(3+2T)$. This variant satisfies
+a regret bound of the same form, $48\,I'\sum_{h=1}^{H}\sqrt{TV_{i,h}}$, for
+$\kappa=1$. Appendix~\ref{app:verification} describes the Lean proofs
+for both schedules. At fixed $r=r_{h,t}$ and $n=n_t(e)>0$, the ratio of
+the weight in~\eqref{eq:weights} to the unit-prior weight is
+$(r^{-2}+n)/(1+n)$. For $\kappa=1$ the unit-prior offset limits each
+reach estimate to $r(1+n)$ or less, even if the sampled action has
+very little mass. In Table~\ref{tab:ablate}
+its gap is larger than that of \ours{} by factors between $\numablunitmin$
+and $\numablunitmax$.
+
+\paragraph{Exploration parameter.}
+The choice $\kappa=\sqrt I$ improves the dependence of the bound on the
+confidence level (Corollary~\ref{cor:confidence}), but it enlarges the
+offsets ($\sqrt I$ lies between $4.3$ and $4.7$ at these budgets), and the gap grows by factors
+between $\numablkappamin$ and $\numablkappamax$. This agrees with
+Appendix~\ref{app:tuned}: in these games smaller offsets are better than the
+ones required by the high-probability analysis.
+
+\begin{table}[ht]
+\centering\small
+\caption{Signal game with $m$ private signals after $T=20{,}000$ episodes
+(gap $\times10^{-2}$, mean and $95\%$ interval over five seeds). Without
+pooling the second stage has $2m$ actions; with pooling it has two labels.
+Bold marks the smaller mean before rounding. At $m=1$ the two updates
+coincide in exact arithmetic. The recorded means differ by about $10^{-10}$
+before rescaling.}\label{tab:pool}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+signals $m$ & actions at stage 2 & pooled & not pooled\\
+\midrule
+\tableinput{generated/tab_pool.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Pooling.}
+In the signal game the loss does not depend on the signal, so the $2m$
+forced actions of the second stage carry two distinct pieces of information.
+Without pooling the gap grows with $m$, roughly like $\sqrt m$ up to $m=64$,
+as the count $V_2$ in Theorem~\ref{thm:regret} suggests. With pooling, the signal never enters the update. For each seed, the
+recorded gaps coincide across all values of $m$
+(Table~\ref{tab:pool}).
+
+\subsection{Computation}
+
+\begin{table}[ht]
+\centering\small
+\caption{Cost per episode of self-play (both players, $T=10^5$, one seed,
+one core). Steps count Newton and Frank--Wolfe iterations of \ours{}
+across all components, averaged per player per episode. The second
+column gives the numbers of actions of the two players.}\label{tab:timing}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{\ours{}} & Balanced FTRL & Adaptive FTRL & IXOMD\\
+\cmidrule(lr){3-4}
+Game & actions & $\mu$s & steps & $\mu$s & $\mu$s & $\mu$s\\
+\midrule
+\tableinput{generated/tab_timing.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Cost per episode.}
+In Table~\ref{tab:timing}, \ours{} averages $\numstepsliarsfiveda$ to
+$\numstepsleducda$ iterations per player per episode. To compare costs
+across games we divide the time per episode by this mean and by
+$\sum_{i\in\{X,Y\}}A_i/R_i$, where $A_i$ is the number of actions of player
+$i$ and $R_i$ counts its root information sets.
+The resulting times range from $\numperactionmin$ to
+$\numperactionmax\,\mu$s. This normalization uses average component sizes.
+A rescaling can affect several components, and the simulator also fills
+in the unrecorded parts of the plan. On Leduc poker an episode costs $\numusleducda\,\mu$s, which is
+$\numcostratioleducadaptive$ times the cost of Adaptive FTRL and
+$\numcostratioleducixomd$ times that of IXOMD; on the largest game of the
+table the ratios are $\numcostratioliarsfiveadaptive$ and
+$\numcostratioliarsfiveixomd$. The path updates do not depend on the size of
+the tree beyond the length of a play and the size of a menu. The cost of an
+episode of \ours{} increases with the length of the run: in the runs with
+$10^7$ episodes it is $\numusleducdaTseven\,\mu$s on Leduc poker
+(Table~\ref{tab:large}).
+
+\paragraph{Environment.}
+The original runs used C++17 with GCC~13.3
+(\texttt{-O3 -march=native}) and Python~3.13 with NumPy, SciPy,
+pandas and Matplotlib. They ran on two cores of
+an Intel Xeon processor at $2.1$\,GHz and $8$\,GB of memory, two runs at a
+time, except those of Table~\ref{tab:timing}, which ran alone. The machine
+is shared, and the training times of the ten longest runs differ by up to
+$30\%$ between seeds of the same configuration. The training time of all
+runs together is about $\numtotalhours$ core-hours; the exact evaluation of
+the gap and the bookkeeping of the average plans come on top of it.
+
+In three IXOMD runs on four-sided Liar's dice with $a=256$, exponential
+weights underflowed and left four checkpoints undefined. We repeated
+those three runs with the same seeds and a log-domain fallback
+(Apple Clang~21 on Arm64, \texttt{-O3 -ffp-contract=off}). The supplement
+retains the original rows. The replacements change neither the selected
+pairs nor the reported gaps in Table~\ref{tab:tune}. None of these runs
+enters the timing comparisons.
+
+\FloatBarrier

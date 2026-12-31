@@ -1,0 +1,104 @@
+\documentclass[tikz,border=1pt]{standalone}
+\input{../../mathglyphs}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{chance}{HTML}{6B6B6B}
+\definecolor{own}{HTML}{1F4E79}
+\definecolor{bad}{HTML}{B03A2E}
+\definecolor{samp}{HTML}{C25E00}
+\begin{document}
+\begin{tikzpicture}[x=1in,y=1in,font=\footnotesize,
+  dec/.style={circle,draw=own,line width=.7pt,fill=own!12,inner sep=0pt,minimum size=11pt},
+  ch/.style={rectangle,draw=chance,line width=.7pt,fill=chance!15,inner sep=0pt,minimum size=9.5pt},
+  frc/.style={circle,draw=own!60,line width=.6pt,fill=white,inner sep=0pt,minimum size=7.5pt},
+  edge/.style={line width=.7pt,own},
+  cedge/.style={line width=.7pt,chance},
+  fedge/.style={line width=.7pt,own!60,densely dashed,-{Stealth[length=3.5pt]}},
+  hit/.style={line width=1.7pt,samp},
+  hitf/.style={line width=1.7pt,samp,-{Stealth[length=4.5pt]}},
+  note/.style={anchor=north west,align=left,inner sep=0pt,text width=2.08in},
+  head/.style={anchor=west,inner sep=0pt}]
+% =====================================================================  (a) stochastic game
+\node[font=\bfseries\small,anchor=west,inner sep=0pt] at (0,1.62) {a};
+\node[head] at (0.16,1.62) {stochastic: the game of Figure~1, $T=10^4$};
+% #1 x-offset, #2 label of L, #3 label of R, #4 highlighted branch (0 none, 1 heads, 2 tails), #5 title
+\newcommand{\gameA}[5]{%
+  \begin{scope}[shift={(#1,0.86)}]
+  \node[head] at (0,0.56) {#5};
+  \node[dec] (root) at (0.10,0.00) {};
+  \node[ch] (coin) at (0.66,0.24) {};
+  \node[frc] (f1) at (1.18,0.38) {};
+  \node[frc] (f2) at (1.18,0.10) {};
+  \node[frc] (f3) at (1.18,-0.30) {};
+  \draw[edge] (root) -- node[above,sloped,inner sep=1.5pt]{#2} (coin);
+  \draw[edge] (root) -- node[below,sloped,inner sep=1.5pt]{#3} (f3);
+  \draw[cedge] (coin) -- node[above,sloped,inner sep=1pt]{heads} (f1);
+  \draw[cedge] (coin) -- node[below,sloped,inner sep=1pt]{tails} (f2);
+  \draw[fedge] (f1) -- ++(0.30,0) node[right,inner sep=2pt,text=black]{$e_1$};
+  \draw[fedge] (f2) -- ++(0.30,0) node[right,inner sep=2pt,text=black]{$e_2$};
+  \draw[fedge] (f3) -- ++(0.30,0) node[right,inner sep=2pt,text=black]{$e_3$};
+  \ifnum#4=1
+    \draw[hit] (root) -- (coin); \draw[hit] (coin) -- (f1); \draw[hitf] (f1) -- ++(0.30,0);
+    \node[dec] at (0.10,0.00) {}; \node[ch] at (0.66,0.24) {}; \node[frc,draw=samp,line width=1pt] at (1.18,0.38) {};
+  \fi
+  \ifnum#4=2
+    \draw[hit] (root) -- (coin); \draw[hit] (coin) -- (f2); \draw[hitf] (f2) -- ++(0.30,0);
+    \node[dec] at (0.10,0.00) {}; \node[ch] at (0.66,0.24) {}; \node[frc,draw=samp,line width=1pt] at (1.18,0.10) {};
+  \fi
+  \end{scope}}
+\gameA{0.00}{$\mathsf L$: 0.5}{$\mathsf R$: 0.5}{1}{episode 1: play the uniform plan $q_1$}
+\node[anchor=west,inner sep=0pt,text=samp] at (1.74,1.24) {loss $1$};
+\node[note] at (0.00,0.40) {$\widehat p(\mathsf L)=\widehat p(e_1)=\dfrac1{1/2+g_1}\approx1.948$\\[3pt]
+  estimated loss $G(e_1)\approx1.948$};
+\gameA{2.32}{$\mathsf L$: 0.493}{$\mathsf R$: 0.507}{0}{plan $q_2$ of episode 2}
+\node[note] at (2.32,0.40) {weights $\lambda(\mathsf L)=\lambda(e_1)\approx70.74$\\[3pt]
+  one unit of loss moves $q(\mathsf L)$ by $0.007$};
+\gameA{4.64}{$\mathsf L$: 0.493}{$\mathsf R$: 0.507}{2}{episode 2: a new action at stage 2}
+\node[note] at (4.64,0.40) {$V_2$: $1\to2$,\ \ scale $r_2$: $0.0141\to0.0173$\\[3pt]
+  $\lambda(e_1)$: $70.74\to57.77$,\ \ $n(\mathsf L)\approx3.893$};
+\draw[black!30,line width=.52pt] (0,-0.08) -- (6.72,-0.08);
+% =====================================================================  (b) deterministic game
+\node[font=\bfseries\small,anchor=west,inner sep=0pt] at (0,-0.26) {b};
+\node[head] at (0.16,-0.26) {deterministic: continue or exit with $H=3$ and $\Delta=\tfrac12$, $T=10^4$};
+% #1 x-offset, #2..#7 masses (continue 1,2,3; exit 1,2,3), #8 highlight (1: continue, exit at 2), #9 title
+\newcommand{\gameB}[9]{%
+  \begin{scope}[shift={(#1,-0.86)}]
+  \node[head] at (0,0.34) {#9};
+  \node[dec,minimum size=13pt] (x1) at (0.14,0.00) {};
+  \node[dec,minimum size=13pt] (x2) at (0.92,0.00) {};
+  \node[dec,minimum size=13pt] (x3) at (1.70,0.00) {};
+  \node[inner sep=1.5pt] (t0) at (2.44,0.00) {$0$};
+  \node[inner sep=1.5pt,text=bad] (t3) at (2.44,-0.24) {$\Delta$};
+  \node[frc] (g3) at (1.70,-0.48) {};
+  \node[inner sep=1.5pt,text=bad] (t2) at (2.44,-0.48) {$\Delta$};
+  \node[frc] (g2) at (0.92,-0.76) {};
+  \node[frc] (h3) at (1.70,-0.76) {};
+  \node[inner sep=1.5pt,text=bad] (t1) at (2.44,-0.76) {$\Delta$};
+  \draw[edge,-{Stealth[length=3.5pt]}] (x1) -- node[above,inner sep=2pt]{#2} (x2);
+  \draw[edge,-{Stealth[length=3.5pt]}] (x2) -- node[above,inner sep=2pt]{#3} (x3);
+  \draw[edge,-{Stealth[length=3.5pt]}] (x3) -- node[above,inner sep=2pt]{#4} (t0);
+  \draw[edge,rounded corners=2pt,-{Stealth[length=3.5pt]}] (x3) |- node[pos=0.78,below,inner sep=2pt]{#7} (t3);
+  \draw[edge,rounded corners=2pt] (x2) |- (g3);
+  \node[anchor=east,inner sep=2pt] at (0.92,-0.27) {#6};
+  \draw[fedge] (g3) -- (t2);
+  \draw[edge,rounded corners=2pt] (x1) |- (g2);
+  \node[anchor=east,inner sep=2pt] at (0.14,-0.42) {#5};
+  \draw[fedge] (g2) -- (h3);
+  \draw[fedge] (h3) -- (t1);
+  \ifnum#8=1
+    \draw[hit] (x1) -- (x2); \draw[hit,rounded corners=2pt] (x2) |- (g3); \draw[hitf] (g3) -- (t2);
+    \node[dec,minimum size=13pt] at (0.14,0.00) {}; \node[dec,minimum size=13pt] at (0.92,0.00) {}; \node[frc,draw=samp,line width=1pt] at (1.70,-0.48) {};
+  \fi
+  \node[inner sep=0pt] at (0.14,0.00) {\scriptsize$x_1$};
+  \node[inner sep=0pt] at (0.92,0.00) {\scriptsize$x_2$};
+  \node[inner sep=0pt] at (1.70,0.00) {\scriptsize$x_3$};
+  \end{scope}}
+\gameB{0.42}{0.5}{0.25}{0.125}{0.5}{0.25}{0.125}{1}{episode 1: play the uniform plan $q_1$; masses on the edges}
+\gameB{3.82}{0.5}{0.253}{0.127}{0.5}{0.247}{0.127}{0}{plan $q_2$ of episode 2}
+\node[note,text width=3.2in] at (0.00,-1.78) {sampled: continue at $x_1$ ($\widehat p\approx1.947$), exit at $x_2$ and the forced\\
+  move after it ($\widehat p=\frac1{1/4+g_1}\approx3.795$, loss $\Delta$, so $G\approx1.897$)};
+\node[note,text width=3.2in] at (3.50,-1.78) {only the exit at $x_2$ loses mass; it passes to continuing at $x_2$.\\
+  Every reach is $1$ here, so $n(e)$ estimates the number of episodes};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,95 @@
+% ---------------------------------------------------------------------------
+\section{Verification}\label{app:verification}
+% ---------------------------------------------------------------------------
+
+The supplement contains the Lean proofs, the simulator and the data used
+for the numerical checks, together with a guide that lists the formal
+statements and explains how to check them.
+
+\paragraph{Formal proofs.}
+The Lean development uses Lean~4.33.0 and a fixed revision of Mathlib. We model a finite game with perfect recall, derive
+the sampling probabilities from the chance kernel and both plans, and
+construct the update from each player's own record. The proofs cover the
+following results.
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \emph{Regret.} For the reach-balanced rates, the development proves
+the bound for arbitrary $\kappa>0$ (Proposition~\ref{apd:general}), the
+constants $22I$ and $25I^2$ in Theorem~\ref{thm:regret}, and
+Corollaries~\ref{cor:hc}, \ref{cor:strategic} and~\ref{cor:confidence}.
+The single-player result allows the opponent to randomize and adapt to
+earlier episodes. There is a separate proof for the unit prior with
+$\kappa=1$ in Appendix~\ref{app:experiments}.
+\item \emph{Episode complexity.} The proofs include the upper and lower
+bounds for depth profiles and total action budgets
+(Theorems~\ref{thm:profile}, \ref{thm:depthbudgets}
+and~\ref{thm:cap-complexity}), the exact-profile and regret results
+(Corollaries~\ref{cor:exactprofile} and~\ref{cor:profile-regret}),
+pooling, terminal payoffs and the upper bound for branching trees
+(Proposition~\ref{prop:pool} and Corollaries~\ref{cor:terminal}
+and~\ref{cor:branch}).
+\item \emph{Adaptive FTRL.} The development proves both fixed-budget
+bounds in Theorem~\ref{thm:published-comb}, their consequence in
+Theorem~\ref{thm:comb} and the binary example in
+Lemma~\ref{lem:published-binary}.
+\item \emph{Stopping.} The proofs cover the one-bit rule
+(Proposition~\ref{prop:readiness}), the cost of stopping without messages
+(Proposition~\ref{prop:clock}), the lower bound for a rarely observed menu and the expected gap before training
+(Theorem~\ref{thm:zeroradius}).
+\item \emph{Optimization.} The proofs cover the reduction to the
+recorded tree, elimination for the equality-constrained Newton step,
+local water filling, the linear minimization oracle and the regret
+bound with residuals. These are results in real arithmetic. The proofs
+do not establish convergence within the iteration limit or certify
+the floating-point code.
+\end{itemize}
+For the experiments in Appendix~\ref{app:experiments}, Lean also verifies
+the game sizes, the value of Kuhn poker and the equivalence of the two
+normalizations of the IXOMD update in real arithmetic. It also derives
+the path updates of Adaptive FTRL and IXOMD and bounds the effect of
+the entropy shift on the objective of Balanced FTRL. Given the reported
+budgets, it checks all 13 least-squares exponents before rounding.
+
+After building the library, the audit checks which axioms its
+declarations use. Neither the simulation results nor the correspondence
+between the program and the mathematical model follow from that check.
+
+\paragraph{Numerical checks of the analysis.}
+In \texttt{verification/numeric}, \texttt{check\_constants.py} evaluates
+selected inequalities on parameter grids and \texttt{worked\_example.py}
+reproduces the examples in Appendix~\ref{app:worked}.
+The script \texttt{proof\_replay.py} checks 390 archived runs on synthetic
+games with known reaches (13 configurations, three budgets and ten seeds).
+For the optimal pure comparator, it checks
+Lemma~\ref{apd:ftrl} with the residual allowance of
+Appendix~\ref{app:approx}. At visits to labels with nonconstant mass it
+checks~\eqref{apd:counts} and $c\le g_t(e)$. It also compares regret with
+the bound of Proposition~\ref{apd:general} on the retained strategic
+stages. All four checks passed in every run. Estimated regret was at
+most $0.88$ times the sum of the stability and penalty terms alone.
+Regret was at most $0.01$ times the theoretical bound.
+
+\paragraph{Reported intervals.}
+For samples of three and five observations, Lean bounds the Student
+critical values to within $10^{-12}$. Using these bounds and the archived
+decimal observations, \texttt{check\_intervals.py} verifies the rounding of
+all 136 printed means and interval half-widths with rational arithmetic.
+
+\paragraph{Checks of the implementation.}
+The simulator tests check the numbers of information sets and actions in
+the card games and compare the estimated value of Kuhn poker with $-\frac1{18}$. For Leduc poker, after $10^6$ iterations of
+counterfactual regret minimization \citep{zinkevich07}, the gap was
+$0.0018$ chips in both the original test and the check with Apple Clang.
+The corresponding payoffs to the first player were $-0.0858$ and
+$-0.0859$ chips. In the latter test the two best responses bounded
+the value between $-0.086755$ and $-0.084955$ chips. This interval
+contains the value $-0.085606$ from the sequence-form test in
+OpenSpiel \citep{lanctot19}. The tests also run the solver on random instances
+against an independent evaluation of its certificate and against runs from
+random starting points. For each run of \ours{} we record the largest certificate returned by
+a solve. The tests also cover the two implementation corrections described
+in the AI Disclosure Statement.
+
+\paragraph{Bibliography.}
+For every reference with a DOI or an arXiv identifier, the identifier was
+resolved and the returned title, authors and year were compared with the
+entry.

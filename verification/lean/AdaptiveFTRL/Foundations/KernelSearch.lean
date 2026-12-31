@@ -1,0 +1,1254 @@
+import Mathlib
+
+namespace AdaptiveFTRL.Foundations.KernelSearch
+set_option autoImplicit false
+set_option maxHeartbeats 42000000
+set_option maxRecDepth 32000
+open Finset MeasureTheory
+open Real (log sqrt)
+open scoped Classical
+
+/- The learner can inspect both trees and the complete leaf after each round.
+   It chooses a random seed, adaptive realization plans and terminal
+   recommendations before the chance kernel is selected. All three are
+   shared across kernels. The law of an episode is the product of the
+   chance weight and the two terminal realization masses. The performance
+   test uses the two suprema over full game plans. No change of measure,
+   normalization or reduction to an arm experiment is assumed. -/
+theorem result (H : ℕ) (terminal pool : Bool)
+    (allowed : (Bool → Fin H → ℕ) → Prop)
+    (ε δ : ℝ) (he : 0 < ε) (hδ : 0 < δ) (hd1 : δ ≤ 1/8) :
+    let feasible := fun T : ℕ =>
+      ∀ {N : Type} (nodes : ℕ → Finset N) (up : N → N)
+      (X D : Bool → Type) [∀ i, Fintype (D i)]
+      (own : ∀ i, D i → X i) (obs : ∀ i, N → X i) (act : ∀ i, N → D i)
+      (par : ∀ i, X i → Option (D i)) (dep : ∀ i, X i → ℕ)
+      (_hmenu : ∀ i x, ∃ e, own i e = x)
+      (_hdep : ∀ i x, dep i x < H)
+      (_hpar : ∀ i x e, par i x = some e → dep i (own i e) < dep i x)
+      (_hprev : ∀ t < H, ∀ z ∈ nodes (t+1), up z ∈ nodes t)
+      (_hlegal : ∀ t < H, ∀ z ∈ nodes (t+1), ∀ i, own i (act i z) = obs i (up z))
+      (_hrec : ∀ t < H, ∀ z ∈ nodes t, ∀ i,
+          par i (obs i z) = if t=0 then none else some (act i z))
+      (cost : Bool → N → ℝ) (_hloss : ∀ i z, cost i z ∈ Set.Icc (0:ℝ) 1)
+      (_complement : ∀ x, cost false x = 1 - cost true x)
+      (name : ∀ i, D i → ℕ × ℕ) (_hinj : ∀ i, Function.Injective (name i))
+      (_leaf₀ : ↥(nodes H)),
+      (terminal = true → ∀ t < H, t+1 < H → ∀ x ∈ nodes (t+1), ∀ y ∈ nodes (t+1),
+        cost true x = cost true y) →
+      let menu := fun i x => univ.filter (fun e => own i e = x)
+      let base := fun i (u : D i → ℝ) x => (par i x).elim (1:ℝ) u
+      let U := fun i => {u : D i → ℝ | (∀ e, 0 ≤ u e) ∧
+                           ∀ x, (∑ e ∈ menu i x, u e) = base i u x}
+      let A := fun i t => (nodes (t+1)).image (act i)
+      let mark := fun i (e : Option (D i)) =>
+        Function.update (fun j => (none : Option (D j))) i e
+      (∀ L : ∀ i, D i → Option (D i),
+        (∀ i e, L i e = if 2 ≤ (menu i (own i e)).card then some e
+                       else (par i (own i e)).bind (L i)) →
+        (∀ i u, u ∈ U i → ∀ e, (L i e).elim (1:ℝ) u = u e) →
+        allowed (fun i (t : Fin H) =>
+          ((A i t.val).image (fun e => mark i (if pool then L i e else some e))).card)) →
+      let valid := fun c : N → ℝ =>
+        (∀ z, 0 ≤ c z) ∧ (∑ z ∈ nodes 0, c z = 1) ∧
+        ∀ t < H, ∀ y ∈ nodes t, ∀ a b,
+          own false a = obs false y → own true b = obs true y →
+          (∑ z ∈ nodes (t+1) with up z = y ∧ act false z = a ∧ act true z = b, c z) = 1
+      (∃ c, valid c) →
+      let Z := ↥(nodes H)
+      let Tape := Fin T → Z
+      let Past := Fin T → Option Z
+      let past := fun (t : ℕ) (x : Tape) (j : Fin T) => if j.val < t then some (x j) else none
+      let χ := fun c : N → ℝ => Nat.rec (motive := fun _ => N → ℝ) c
+        (fun _ prev z => prev (up z) * c z)
+      let prob := fun c (x : D false → ℝ) (y : D true → ℝ) (z : Z) =>
+        χ c H z.val * x (act false z.val) * y (act true z.val)
+      let reward := fun y : Z => ∑ j : Fin H, cost true ((up^[H-(j.val+1)]) y.val)
+      let pay := fun c x y => ∑ z : Z, prob c x y z * reward z
+      let gap := fun c x y =>
+        sSup ((fun v => pay c v y) '' U false) - sInf (pay c x '' U true)
+      ∃ (S : Type) (_ms : MeasurableSpace S) (μ : Measure S)
+        (q : ∀ i, S → ℕ → Past → D i → ℝ) (out : ∀ i, S → Tape → D i → ℝ),
+        IsProbabilityMeasure μ ∧
+        (∀ i s t, t < T → ∀ σ, q i s t σ ∈ U i) ∧
+        (∀ i s x, out i s x ∈ U i) ∧
+        ∀ c, valid c →
+          let wt := fun s (x : Tape) => ∏ t : Fin T,
+            prob c (q false s t.val (past t.val x)) (q true s t.val (past t.val x)) (x t)
+          let risk := fun s => ∑ x, if ε < gap c (out false s x) (out true s x) then wt s x else 0
+          Integrable risk μ ∧ (∫ s, risk s ∂μ) ≤ δ
+    ∀ (a : Bool → ℕ → ℕ) (_root : ∀ i, a i 0 = 1)
+      (_mono : ∀ i t, t < H → a i t ≤ a i (t+1)),
+    allowed (fun i j => a i (j.val+1)) →
+    ∀ (player : Bool) (h : ℕ), 1 ≤ h → h ≤ H → (terminal = true → h = H) →
+      2 ≤ a player h → ε < ((H-h+1:ℕ):ℝ)/2 →
+    ∀ T, feasible T →
+      3*((a player h:ℝ)-1)/4 ≤ (T:ℝ) := by
+  have build (H h : ℕ) (hh : 1 ≤ h) (hhH : h ≤ H)
+      (a : Bool → ℕ → ℕ) (root : ∀ i, a i 0 = 1)
+      (mono : ∀ i t, t < H → a i t ≤ a i (t+1))
+      (player : Bool) :
+      let N := ℕ × ℕ × ℕ × Bool
+      let bits := fun t => if t < h then ({false} : Finset Bool) else univ
+      let nodes := fun t => ({t} : Finset ℕ) ×ˢ
+        (range (a false t) ×ˢ (range (a true t) ×ˢ bits t))
+      let idx := fun (i : Bool) (z : N) => if i then z.2.2.1 else z.2.1
+      let parent := fun i t r => if r < a i t then r else 0
+      let up : N → N := fun z => (z.1-1,parent false (z.1-1) z.2.1,
+        parent true (z.1-1) z.2.2.1,if z.1 ≤ h then false else z.2.2.2)
+      let X := fun i => (t : Fin H) × Fin (a i t.val)
+      let D := fun i => (t : Fin H) × Fin (a i (t.val+1))
+      let name := fun i (e : D i) => (e.1.val,e.2.val)
+      let dep := fun i (x : X i) => x.1.val
+      ∃ (own : ∀ i, D i → X i) (obs : ∀ i, N → X i) (act : ∀ i, N → D i)
+        (par : ∀ i, X i → Option (D i)),
+      ∀ (g : ℕ → ℝ) (hg : ∀ r, g r ∈ Set.Icc (0:ℝ) 1),
+      let c := fun z : N => if z.1 = h then
+        (if z.2.2.2 then g (idx player z) else 1 - g (idx player z)) else 1
+      let pay := fun z : N =>
+        if h ≤ z.1 ∧ z.1 ≤ H then (if player then !z.2.2.2 else z.2.2.2) else false
+      let cost := fun (i : Bool) z =>
+        let r := if pay z then (1:ℝ) else 0
+        if i then r else 1-r
+      let χ : ℕ → N → ℝ := Nat.rec (motive := fun _ => N → ℝ) c
+        (fun _ prior z => prior (up z) * c z)
+      let tag := fun i (e : D i) =>
+        Function.update (fun j => (none : Option (D j))) i (some e)
+      (∀ i x, ∃ e, own i e = x) ∧
+      (∀ i x, dep i x < H) ∧
+      (∀ i x e, par i x = some e → dep i (own i e) < dep i x) ∧
+      (∀ t < H, ∀ z ∈ nodes (t+1), up z ∈ nodes t) ∧
+      (∀ t < H, ∀ z ∈ nodes (t+1), ∀ i, own i (act i z) = obs i (up z)) ∧
+      (∀ t < H, ∀ z ∈ nodes t, ∀ i, par i (obs i z) =
+        if t = 0 then none else some (act i z)) ∧
+      (∀ z, 0 ≤ c z) ∧ (∑ z ∈ nodes 0, c z = 1) ∧
+      (∀ t < H, ∀ y ∈ nodes t, ∀ b d, own false b = obs false y → own true d = obs true y →
+        (∑ z ∈ nodes (t+1) with up z = y ∧ act false z = b ∧ act true z = d, c z) = 1) ∧
+      (∀ i z, cost i z ∈ Set.Icc (0:ℝ) 1) ∧
+      (∀ z, cost false z = 1 - cost true z) ∧
+      (∀ i, Function.Injective (name i)) ∧ (nodes H).Nonempty ∧
+      (∀ i t, t < H → ∀ z ∈ nodes t,
+        (dep i (obs i z), (obs i z).2.val) = (t,idx i z)) ∧
+      (∀ i t, t < H → ∀ z ∈ nodes (t+1),
+        name i (act i z) = (t,idx i z)) ∧
+      (∀ i t, t < H → ((nodes (t+1)).image (act i)).card = a i (t+1)) ∧
+      (∀ i t, t < H → (((nodes (t+1)).image (act i)).image (name i)).card = a i (t+1)) ∧
+      (∀ t < H, ∀ z ∈ nodes (t+1), t+1 ≠ h → c z = 1) ∧
+      (∀ t < H, ∀ z ∈ nodes (t+1), h < t+1 → (up z).2.2.2 = z.2.2.2) ∧
+      (∀ t < H, ∀ z ∈ nodes (t+1), t+1 < h → cost true z = 0) ∧
+      (∀ i t, t < H → (((nodes (t+1)).image (act i)).image (tag i)).card = a i (t+1)) ∧
+      (∀ z ∈ nodes H, χ H z =
+        if z.2.2.2 then g (parent player h (idx player z))
+        else 1 - g (parent player h (idx player z))) ∧
+      (∀ z ∈ nodes H, (∑ j : Fin H, cost true ((up^[H-(j.val+1)]) z)) =
+        ((H-h+1 : ℕ) : ℝ) * cost true z) ∧
+      let choices := fun i x => univ.filter (fun e => own i e = x)
+      let base := fun i (u : D i → ℝ) x => (par i x).elim (1:ℝ) u
+      let U := fun i => {u : D i → ℝ | (∀ e, 0 ≤ u e) ∧
+                             ∀ x, (∑ e ∈ choices i x, u e) = base i u x}
+      let A := fun i t => (nodes (t+1)).image (act i)
+      let mark := fun i (e : Option (D i)) =>
+        Function.update (fun j => (none : Option (D j))) i e
+      let Z := ↥(nodes H)
+      let chance := fun y : Z => χ H y.val
+      let reward := fun y : Z => ∑ j : Fin H, cost true ((up^[H-(j.val+1)]) y.val)
+      let payFull := fun (x : D false → ℝ) (y : D true → ℝ) =>
+        ∑ z : Z, chance z * x (act false z.val) * y (act true z.val) * reward z
+      let riskGap := fun x y => sSup ((fun v => payFull v y) '' U false) -
+        sInf (payFull x '' U true)
+      let liftPlan := fun i (x : ℕ → ℕ → ℝ) (e : D i) => x (e.1.val+1) e.2.val
+      let menu := fun l t r => (range (a l (t+1))).filter fun u => parent l t u = r
+      let Q := fun l => {x : ℕ → ℕ → ℝ | x 0 0 = 1 ∧
+        (∀ t ≤ H, ∀ r < a l t, 0 ≤ x t r) ∧
+        ∀ t < H, ∀ r < a l t, ∑ u ∈ menu l t r, x (t+1) u = x t r}
+      let purePlan := fun l j t r => if r = parent l t j then (1:ℝ) else 0
+      let d := ((H-h+1:ℕ):ℝ)
+      let w := fun r s => g (parent player h (if player then s else r))
+      let J := fun x y : ℕ → ℕ → ℝ =>
+        ∑ r ∈ range (a false H), ∑ s ∈ range (a true H),
+          x H r * y H s * (w r s * (if player then 0 else d) + (1-w r s) * (if player then d else 0))
+      let price := fun r => ∑ _ ∈ Icc h H, if player then 1-g r else g r
+      let value := fun x : ℕ → ℕ → ℝ => ∑ r ∈ range (a player h), x h r * price r
+      let gap := fun x y => sSup ((fun v => J v y) '' Q false) - sInf (J x '' Q true)
+      (∀ i, U i = liftPlan i '' Q i) ∧
+      (∀ L : ∀ i, D i → Option (D i),
+        (∀ i u, u ∈ U i → ∀ e, (L i e).elim (1:ℝ) u = u e) →
+        ∀ i t, t < H → ((A i t).image (fun e => mark i (L i e))).card = a i (t+1)) ∧
+      (∀ x y, payFull (liftPlan false x) (liftPlan true y) = J x y) ∧
+      (∀ x y, riskGap (liftPlan false x) (liftPlan true y) = gap x y) ∧
+      (∀ x ∈ Q false, ∀ y ∈ Q true, ∀ ε : ℝ,
+        ε < riskGap (liftPlan false x) (liftPlan true y) ↔
+          ∃ r < a player h, ε < if player then value y - price r else price r - value x) ∧
+      ∀ {Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω) (x y : Ω → ℕ → ℕ → ℝ) (ε : ℝ),
+        μ.real {ω | ε < riskGap (liftPlan false (x ω)) (liftPlan true (y ω))} =
+        μ.real {ω | ε < gap (x ω) (y ω)} := by
+    intro N bits nodes idx parent up X D name dep
+    have pos (i) (t : ℕ) (ht : t ≤ H) : 0 < a i t := by
+      induction t with
+      | zero => rw [root]; decide
+      | succ t ih => exact (ih (by omega)).trans_le (mono i t ht)
+    let zero : Fin H := ⟨0,by omega⟩
+    let mkX := fun i (t r : ℕ) =>
+      if v : t < H ∧ r < a i t then
+        (⟨⟨t,v.1⟩,⟨r,v.2⟩⟩ : X i) else ⟨zero,⟨0,pos i 0 (by omega)⟩⟩
+    let mkD := fun i (t r : ℕ) =>
+      if v : t < H ∧ r < a i (t+1) then
+        (⟨⟨t,v.1⟩,⟨r,v.2⟩⟩ : D i) else ⟨zero,⟨0,pos i 1 (by omega)⟩⟩
+    let own := fun i (e : D i) => mkX i e.1.val (parent i e.1.val e.2.val)
+    let obs := fun i (z : N) => mkX i z.1 (idx i z)
+    let act := fun i (z : N) => mkD i (z.1-1) (idx i z)
+    let par := fun i (x : X i) =>
+      if x.1.val = 0 then none else some (mkD i (x.1.val-1) x.2.val)
+    refine ⟨own,obs,act,par,?_⟩
+    intro g hg c pay cost χ tag
+    let info := fun i (x : X i) => (x.1.val,x.2.val)
+    have readX (i) (t r : ℕ) (ht : t < H) (hr : r < a i t) :
+        info i (mkX i t r) = (t,r) := by
+      simp only [info,mkX,dif_pos (And.intro ht hr)]
+    have readD (i) (t r : ℕ) (ht : t < H) (hr : r < a i (t+1)) :
+        name i (mkD i t r) = (t,r) := by
+      simp only [name,mkD,dif_pos (And.intro ht hr)]
+    have backD (i) (e : D i) : mkD i e.1.val e.2.val = e := by
+      unfold mkD
+      rw [dif_pos (And.intro e.1.isLt e.2.isLt)]
+    have inj (i) : Function.Injective (name i) := by
+      intro e d eq
+      have t : e.1.val = d.1.val := congrArg Prod.fst eq
+      have r : e.2.val = d.2.val := congrArg Prod.snd eq
+      exact (backD i e).symm.trans (by rw [r,t,backD])
+    have pbound (i) (t : ℕ) (ht : t ≤ H) (r) : parent i t r < a i t := by
+      unfold parent
+      split
+      · assumption
+      · exact pos i t ht
+    have owner (i) (e : D i) :
+        info i (own i e) = (e.1.val,parent i e.1.val e.2.val) :=
+      readX i _ _ e.1.isLt (pbound i _ e.1.isLt.le _)
+    have menu (i) (x : X i) : ∃ e, own i e = x := by
+      let e : D i := ⟨x.1,⟨x.2.val, x.2.isLt.trans_le (mono i _ x.1.isLt)⟩⟩
+      refine ⟨e,?_⟩
+      change mkX i x.1.val (if x.2.val < a i x.1.val then x.2.val else 0) = x
+      rw [if_pos x.2.isLt]
+      unfold mkX
+      rw [dif_pos (And.intro x.1.isLt x.2.isLt)]
+    have earlier (i) (x : X i) (e : D i) (he : par i x = some e) :
+        dep i (own i e) < dep i x := by
+      unfold par at he
+      split at he
+      · contradiction
+      · rename_i hn
+        have xt := x.1.isLt
+        have hr : x.2.val < a i (x.1.val-1+1) := by
+          rw [show x.1.val-1+1 = x.1.val by omega]
+          exact x.2.isLt
+        have n : name i e = (x.1.val-1,x.2.val) := by
+          rw [← Option.some.inj he]
+          exact readD i _ _ (by omega) hr
+        have d1 : dep i (own i e) = e.1.val := congrArg Prod.fst (owner i e)
+        have d2 : e.1.val = x.1.val-1 := congrArg Prod.fst n
+        rw [d1,d2]
+        change x.1.val-1 < x.1.val
+        omega
+    have member (t) (z : N) : z ∈ nodes t ↔ z.1 = t ∧ z.2.1 < a false t ∧
+        z.2.2.1 < a true t ∧ (t < h → z.2.2.2 = false) := by
+      obtain ⟨s,r,u,q⟩ := z
+      unfold nodes
+      rw [Finset.mem_product,Finset.mem_singleton,Finset.mem_product,Finset.mem_range,
+        Finset.mem_product,Finset.mem_range]
+      by_cases ht : t < h <;> simp [bits,ht]
+    have valid (i) (t) (z) (hz : z ∈ nodes t) : idx i z < a i t := by
+      obtain ⟨_,l,r,_⟩ := (member t z).mp hz
+      cases i
+      · exact l
+      · exact r
+    have observed (i) (t) (ht : t < H) (z) (hz : z ∈ nodes t) :
+        info i (obs i z) = (t,idx i z) := by
+      unfold obs
+      rw [((member t z).mp hz).1]
+      exact readX i _ _ ht (valid i t z hz)
+    have action (i) (t) (ht : t < H) (z) (hz : z ∈ nodes (t+1)) :
+        name i (act i z) = (t,idx i z) := by
+      unfold act
+      rw [((member _ z).mp hz).1,Nat.add_sub_cancel]
+      exact readD i _ _ ht (valid i _ z hz)
+    have prev (t) (ht : t < H) (z) (hz : z ∈ nodes (t+1)) : up z ∈ nodes t := by
+      obtain ⟨d,_,_,_⟩ := (member _ z).mp hz
+      rw [member]
+      simp only [up,d,Nat.add_sub_cancel]
+      exact ⟨True.intro,pbound false _ ht.le _,pbound true _ ht.le _,fun lt => if_pos lt⟩
+    have legal (t) (ht : t < H) (z) (hz : z ∈ nodes (t+1)) (i) :
+        own i (act i z) = obs i (up z) := by
+      have d := ((member _ z).mp hz).1
+      have e : (act i z).1.val = t := congrArg Prod.fst (action i t ht z hz)
+      have r : (act i z).2.val = idx i z := congrArg Prod.snd (action i t ht z hz)
+      unfold own obs
+      rw [r,e]
+      cases i <;> simp [idx,up,d]
+    have recLaw (t) (ht : t < H) (z) (hz : z ∈ nodes t) (i) :
+        par i (obs i z) = if t=0 then none else some (act i z) := by
+      have d := ((member _ z).mp hz).1
+      have e : (obs i z).1.val = t := congrArg Prod.fst (observed i t ht z hz)
+      have r : (obs i z).2.val = idx i z := congrArg Prod.snd (observed i t ht z hz)
+      unfold par act
+      rw [r,e,d]
+    have allowed (t) (ht : t < H) (y) (hy : y ∈ nodes t) (i) (b : D i)
+        (hb : own i b = obs i y) :
+        b.1.val = t ∧ b.2.val < a i (t+1) ∧ parent i t b.2.val = idx i y := by
+      have same := (owner i b).symm.trans ((congrArg (info i) hb).trans (observed i t ht y hy))
+      obtain ⟨l,r⟩ := Prod.mk.inj same
+      rw [← l]
+      exact ⟨rfl,b.2.isLt,r⟩
+    have kernel (t) (ht : t < H) (y) (hy : y ∈ nodes t) (b : D false) (d : D true)
+        (hb : own false b = obs false y) (hd : own true d = obs true y) :
+        (∑ z ∈ nodes (t+1) with up z = y ∧ act false z = b ∧ act true z = d, c z) = 1 := by
+      obtain ⟨yb,_,_,ybit⟩ := (member _ y).mp hy
+      obtain ⟨bt,br,bp⟩ := allowed t ht y hy false b hb
+      obtain ⟨dt,dr,dp⟩ := allowed t ht y hy true d hd
+      change parent false t b.2.val = y.2.1 at bp
+      change parent true t d.2.val = y.2.2.1 at dp
+      let next : Bool → N := fun q => (t+1,b.2.val,d.2.val,q)
+      let seeds := if t+1 = h then (univ : Finset Bool) else {y.2.2.2}
+      have point (q) : q ∈ seeds ↔ t+1 = h ∨ q = y.2.2.2 := by
+        by_cases he : t+1 = h <;> simp [seeds,he]
+      have validNext (q) (hq : q ∈ seeds) : next q ∈ nodes (t+1) := by
+        refine (member _ _).mpr ⟨rfl,br,dr,?_⟩
+        intro lt
+        change q = false
+        rcases (point q).mp hq with he|he
+        · omega
+        · exact he.trans (ybit (by omega))
+      have same : (nodes (t+1)).filter (fun z => up z = y ∧ act false z = b ∧ act true z = d) =
+          seeds.image next := by
+        ext z
+        constructor
+        · intro hz
+          obtain ⟨hz,uz,az,bz⟩ := mem_filter.mp hz
+          have nx := action false t ht z hz
+          have ny := action true t ht z hz
+          rw [az] at nx
+          rw [bz] at ny
+          have e1 : b.2.val = z.2.1 := congrArg Prod.snd nx
+          have e2 : d.2.val = z.2.2.1 := congrArg Prod.snd ny
+          have dz := ((member _ z).mp hz).1
+          refine mem_image.mpr ⟨z.2.2.2,(point _).mpr ?_,?_⟩
+          · by_cases eq : t+1 = h
+            · exact Or.inl eq
+            right
+            by_cases lt : t+1 < h
+            · exact (((member _ z).mp hz).2.2.2 lt).trans (ybit (by omega)).symm
+            · have hu : (up z).2.2.2 = y.2.2.2 := congrArg (fun w : N => w.2.2.2) uz
+              simpa [up,dz,show ¬t+1 ≤ h by omega] using hu
+          · exact Prod.ext dz.symm (Prod.ext e1 (Prod.ext e2 rfl))
+        · intro hz
+          obtain ⟨q,hq,rfl⟩ := mem_image.mp hz
+          have hz := validNext q hq
+          have carry : (if t+1 ≤ h then false else q) = y.2.2.2 := by
+            split
+            · exact (ybit (by omega)).symm
+            · exact ((point q).mp hq).resolve_left (by omega)
+          refine mem_filter.mpr ⟨hz,?_,inj false ?_,inj true ?_⟩
+          · exact Prod.ext yb.symm (Prod.ext bp (Prod.ext dp carry))
+          · rw [action false t ht _ hz]
+            change (t,b.2.val) = (b.1.val,b.2.val)
+            exact Prod.ext bt.symm rfl
+          · rw [action true t ht _ hz]
+            change (t,d.2.val) = (d.1.val,d.2.val)
+            exact Prod.ext dt.symm rfl
+      have ni : Function.Injective next := fun _ _ e => congrArg (fun z : N => z.2.2.2) e
+      rw [same,sum_image ni.injOn]
+      by_cases cut : t+1 = h
+      · have eq : seeds = {false,true} := by
+          ext q
+          cases q <;> simp [seeds,cut]
+        rw [eq,sum_insert (by decide : false ∉ ({true} : Finset Bool)),sum_singleton]
+        simp only [c,next,cut,if_true,Bool.false_eq_true,if_false]
+        cases player <;> simp [idx]
+      · simp [seeds,cut,c,next]
+    have plain (i) (t) (ht : t < H) : ((nodes (t+1)).image (act i)).card = a i (t+1) := by
+      have eq : ((nodes (t+1)).image (act i)).image (name i) =
+          (range (a i (t+1))).image (fun r => (t,r)) := by
+        ext x
+        rw [image_image]
+        constructor
+        · intro hx
+          obtain ⟨z,hz,rfl⟩ := mem_image.mp hx
+          exact mem_image.mpr ⟨idx i z,mem_range.mpr (valid i _ z hz),(action i t ht z hz).symm⟩
+        · intro hx
+          obtain ⟨r,hr,rfl⟩ := mem_image.mp hx
+          have hr := mem_range.mp hr
+          cases i
+          · let z : N := (t+1,r,0,false)
+            have hz : z ∈ nodes (t+1) :=
+              (member _ _).mpr ⟨rfl,hr,pos true _ ht,fun _ => rfl⟩
+            exact mem_image.mpr ⟨z,hz,action false t ht z hz⟩
+          · let z : N := (t+1,0,r,false)
+            have hz : z ∈ nodes (t+1) :=
+              (member _ _).mpr ⟨rfl,pos false _ ht,hr,fun _ => rfl⟩
+            exact mem_image.mpr ⟨z,hz,action true t ht z hz⟩
+      have distinct : Function.Injective (fun r : ℕ => (t,r)) :=
+        fun _ _ e => congrArg Prod.snd e
+      rw [← card_image_of_injective _ (inj i),eq,card_image_of_injective _ distinct,card_range]
+    have carried (t) (_ : t < H) (z) (hz : z ∈ nodes (t+1)) (gt : h < t+1) :
+        (up z).2.2.2 = z.2.2.2 := by
+      simp only [up,((member _ z).mp hz).1,if_neg (not_le.mpr gt)]
+    have early (t) (_ : t < H) (z) (hz : z ∈ nodes (t+1)) (lt : t+1 < h) :
+        cost true z = 0 := by
+      simp [cost,pay,((member _ z).mp hz).1,not_le.mpr lt]
+    have tagInj (i) : Function.Injective (tag i) := by
+      intro b d eq
+      simpa [tag] using congrFun eq i
+    have grow (i) (t : ℕ) (ht : h ≤ t) (le : t ≤ H) : a i h ≤ a i t := by
+      induction t, ht using Nat.le_induction with
+      | base => exact le_rfl
+      | succ t _ ih => exact (ih (by omega)).trans (mono i t le)
+    -- The level-h prefix recovered from any later endpoint is invariant
+    -- when taking one step towards the root.
+    have recover (i) (t) (ht : t < H) (z) (hz : z ∈ nodes (t+1)) (lower : h ≤ t) :
+        parent i h (idx i (up z)) = parent i h (idx i z) := by
+      have e : idx i (up z) = parent i t (idx i z) := by
+        cases i <;> simp [up,idx,((member _ z).mp hz).1]
+      rw [e]
+      have m := grow i t lower ht.le
+      unfold parent
+      split_ifs <;> omega
+    have likelihood (t) (ht : t ≤ H) (z) (hz : z ∈ nodes t) :
+        χ t z = if t < h then 1 else
+          (if z.2.2.2 then g (parent player h (idx player z))
+          else 1 - g (parent player h (idx player z))) := by
+      induction t generalizing z with
+      | zero =>
+        change c z = _
+        simp [c,((member _ z).mp hz).1,show 0 ≠ h by omega,show 0 < h by omega]
+      | succ t ih =>
+        change χ t (up z) * c z = _
+        rw [ih (by omega) _ (prev t ht _ hz)]
+        have dz := ((member _ z).mp hz).1
+        rcases lt_trichotomy (t+1) h with lt|eq|gt
+        · simp only [if_pos lt,if_pos (show t < h by omega),c,dz,if_neg lt.ne,one_mul]
+        · have ix : parent player h (idx player z) = idx player z := by
+            have hr := valid player _ z hz
+            rw [eq] at hr
+            exact if_pos hr
+          rw [if_pos (show t < h by omega),if_neg (show ¬t+1 < h by omega),one_mul,ix]
+          unfold c
+          rw [if_pos (dz.trans eq)]
+        · have norm : c z = 1 := if_neg (show z.1 ≠ h by omega)
+          rw [if_neg (show ¬t < h by omega),if_neg (show ¬t+1 < h by omega),norm,mul_one,
+            carried t ht z hz gt,recover player t ht z hz (by omega)]
+    have ancestor (n t : ℕ) (bound : t+n ≤ H) (z) (hz : z ∈ nodes (t+n)) :
+        (up^[n]) z ∈ nodes t ∧ (h ≤ t → ((up^[n]) z).2.2.2 = z.2.2.2) := by
+      induction n generalizing z with
+      | zero => exact ⟨hz,fun _ => rfl⟩
+      | succ n ih =>
+        rw [Function.iterate_succ_apply]
+        obtain ⟨hu,bit⟩ := ih (by omega) _ (prev (t+n) bound _ hz)
+        exact ⟨hu,fun lower => (bit lower).trans (carried (t+n) bound z hz (by omega))⟩
+    have payoff (z) (hz : z ∈ nodes H) :
+        (∑ j : Fin H, cost true ((up^[H-(j.val+1)]) z)) =
+          ((H-h+1 : ℕ) : ℝ) * cost true z := by
+      let f := fun j : ℕ => cost true ((up^[H-(j+1)]) z)
+      have step (j : ℕ) (hj : j < H) : (up^[H-(j+1)]) z ∈ nodes (j+1) ∧
+          (h ≤ j+1 → ((up^[H-(j+1)]) z).2.2.2 = z.2.2.2) := by
+        have eq : j+1+(H-(j+1)) = H := by omega
+        exact ancestor _ _ eq.le z (by rwa [eq])
+      change ∑ j : Fin H, f j.val = _
+      rw [Fin.sum_univ_eq_sum_range f H]
+      calc
+        _ = ∑ j ∈ Ico (h-1) H, f j := by
+          symm
+          apply sum_subset
+          · intro j hj
+            exact mem_range.mpr (mem_Ico.mp hj).2
+          · intro j hj hm
+            have hj := mem_range.mp hj
+            have lt : j+1 < h := by rw [mem_Ico] at hm; omega
+            exact early j hj _ (step j hj).1 lt
+        _ = ∑ _j ∈ Ico (h-1) H, cost true z := by
+          apply sum_congr rfl
+          intro j hj
+          obtain ⟨lj,uj⟩ := mem_Ico.mp hj
+          have lo : h ≤ j+1 := by omega
+          obtain ⟨mem,bit⟩ := step j uj
+          have dz := ((member _ _).mp hz).1
+          have du := ((member _ _).mp mem).1
+          simp [f,cost,pay,du,dz,bit lo,lo,hhH,show j+1 ≤ H from uj]
+        _ = _ := by
+          rw [sum_const,Nat.card_Ico,nsmul_eq_mul,show H-(h-1) = H-h+1 by omega]
+    refine ⟨menu,fun i x => x.1.isLt,earlier,prev,legal,recLaw,?_,?_,kernel,
+      ?_,?_,inj,?_,observed,action,plain,?_,?_,carried,early,?_,?_,payoff,?_⟩
+    · intro z
+      have lo := (hg (idx player z)).1
+      have hi := (hg (idx player z)).2
+      unfold c
+      split_ifs <;> linarith
+    · simp [nodes,bits,root,show 0 < h by omega,c,show 0 ≠ h by omega]
+    · intro i z
+      cases i <;> cases b : pay z <;> norm_num [cost,b,Set.mem_Icc]
+    · intro z
+      rfl
+    · exact ⟨(H,0,0,false),(member _ _).mpr ⟨rfl,pos false H le_rfl,pos true H le_rfl,fun _ => rfl⟩⟩
+    · intro i t ht
+      rw [card_image_of_injective _ (inj i),plain i t ht]
+    · intro t _ z hz ne
+      simp only [c,((member _ z).mp hz).1,if_neg ne]
+    · intro i t ht
+      rw [card_image_of_injective _ (tagInj i),plain i t ht]
+    · intro z hz
+      rw [likelihood H le_rfl z hz,if_neg (not_lt.mpr hhH)]
+    intro choices base U A mark Z chance reward payFull riskGap liftPlan cmenu Q purePlan
+      d w J price value gap
+    have cut (H h : ℕ) (hh : 1 ≤ h) (le : h ≤ H)
+        (a : Bool → ℕ → ℕ) (root : ∀ i, a i 0 = 1)
+        (mono : ∀ i t, t < H → a i t ≤ a i (t+1))
+        (i : Bool) (g : ℕ → ℝ) :
+        let parent := fun l t r => if r < a l t then r else 0
+        let menu := fun l t r => (range (a l (t+1))).filter fun u => parent l t u = r
+        let U := fun l => {x : ℕ → ℕ → ℝ | x 0 0 = 1 ∧
+          (∀ t ≤ H, ∀ r < a l t, 0 ≤ x t r) ∧
+          ∀ t < H, ∀ r < a l t, ∑ u ∈ menu l t r, x (t+1) u = x t r}
+        let purePlan := fun l j t r => if r = parent l t j then (1:ℝ) else 0
+        let d := ((H-h+1:ℕ):ℝ)
+        let w := fun r s => g (parent i h (if i then s else r))
+        let J := fun x y : ℕ → ℕ → ℝ =>
+          ∑ r ∈ range (a false H), ∑ s ∈ range (a true H),
+            x H r * y H s * (w r s * (if i then 0 else d) + (1-w r s) * (if i then d else 0))
+        let price := fun r => ∑ _ ∈ Icc h H, if i then 1-g r else g r
+        let value := fun x : ℕ → ℕ → ℝ => ∑ r ∈ range (a i h), x h r * price r
+        let gap := fun x y => sSup ((fun v => J v y) '' U false) - sInf (J x '' U true)
+        (∀ l j, purePlan l j ∈ U l) ∧
+        (∀ l, ∀ x ∈ U l, ∀ t ≤ H, ∑ r ∈ range (a l t), x t r = 1) ∧
+        ∀ x ∈ U false, ∀ y ∈ U true,
+          J x y = value (if i then y else x) ∧
+          ∀ ε : ℝ, ε < gap x y ↔
+            ∃ r < a i h, ε < if i then value y - price r else price r - value x := by
+      intro parent menu U purePlan d w J price value gap
+      have grow (l t s) (ht : t ≤ s) (hs : s ≤ H) : a l t ≤ a l s := by
+        induction s,ht using Nat.le_induction with
+        | base => exact le_rfl
+        | succ s _ ih => exact (ih (by omega)).trans (mono l s hs)
+      have size (l t) (ht : t ≤ H) : 0 < a l t := by
+        have e := grow l 0 t (Nat.zero_le _) ht
+        rw [root l] at e
+        exact e
+      have valid (l t) (ht : t ≤ H) (r) : parent l t r < a l t := by
+        have p := size l t ht
+        unfold parent
+        split <;> omega
+      have link (l t s) (ht : t ≤ s) (hs : s ≤ H) (r) :
+          parent l t (parent l s r) = parent l t r := by
+        have gl := grow l t s ht hs
+        unfold parent
+        split_ifs <;> omega
+      have pure (l j) : purePlan l j ∈ U l := by
+        refine ⟨?_,?_,?_⟩
+        · have hj := valid l 0 (Nat.zero_le _) j
+          rw [root l] at hj
+          exact if_pos (by omega)
+        · intro t _ r _
+          unfold purePlan
+          split <;> norm_num
+        · intro t ht r _
+          unfold purePlan
+          rw [sum_ite_eq']
+          have hm : parent l (t+1) j ∈ menu l t r ↔ r = parent l t j := by
+            simp only [menu,mem_filter,mem_range,valid l (t+1) ht j,true_and,
+              link l t (t+1) (by omega) ht j,eq_comm]
+          by_cases e : r = parent l t j
+          · rw [if_pos (hm.mpr e),if_pos e]
+          · rw [if_neg (fun m => e (hm.mp m)),if_neg e]
+      have project (l) (x) (hx : x ∈ U l) (t s) (ts : t ≤ s) (hs : s ≤ H) (f : ℕ → ℝ) :
+          (∑ r ∈ range (a l s), x s r * f (parent l t r)) =
+            ∑ r ∈ range (a l t), x t r * f r := by
+        induction s,ts using Nat.le_induction with
+        | base =>
+          apply sum_congr rfl
+          intro r hr
+          rw [show parent l t r = r from if_pos (mem_range.mp hr)]
+        | succ s ts ih =>
+          have map : ∀ r ∈ range (a l (s+1)), parent l s r ∈ range (a l s) :=
+            fun r _ => mem_range.mpr (valid l s (by omega) r)
+          refine Eq.trans ?_ (ih (by omega))
+          rw [← sum_fiberwise_of_maps_to map (fun r => x (s+1) r * f (parent l t r))]
+          refine sum_congr rfl fun r hr => ?_
+          rw [← hx.2.2 s hs r (mem_range.mp hr),sum_mul]
+          refine sum_congr rfl fun b hb => ?_
+          rw [← (mem_filter.mp hb).2,link l t s ts (by omega) b]
+      have unit (l) (x) (hx : x ∈ U l) (t) (ht : t ≤ H) :
+          (∑ r ∈ range (a l t), x t r) = 1 := by
+        simpa [root,hx.1] using project l x hx 0 t (Nat.zero_le _) ht (fun _ => 1)
+      have atPure (r) (hr : r < a i h) : value (purePlan i r) = price r := by
+        unfold value purePlan
+        rw [show parent i h r = r from if_pos hr]
+        simp [ite_mul,hr]
+      have reaches (x y) (hx : x ∈ U false) (hy : y ∈ U true) :
+          J x y = value (if i then y else x) := by
+        have pr (r) : price r = d * (if i then 1-g r else g r) := by
+          simp only [price,sum_const,Nat.card_Icc,nsmul_eq_mul,d,show H+1-h=H-h+1 by omega]
+        have eq (r s) : (w r s * (if i then 0 else d) + (1-w r s) * (if i then d else 0)) =
+            price (parent i h (if i then s else r)) := by
+          rw [pr]
+          unfold w
+          split <;> ring
+        simp only [J,eq]
+        cases i
+        · refine Eq.trans ?_ (project false x hx h H le le_rfl price)
+          refine sum_congr rfl fun r _ => ?_
+          simp only [Bool.false_eq_true,if_false,← sum_mul,← mul_sum,unit true y hy H le_rfl,mul_one]
+        · refine Eq.trans ?_ (project true y hy h H le le_rfl price)
+          rw [sum_comm]
+          refine sum_congr rfl fun s _ => ?_
+          simp only [if_true,← sum_mul,unit false x hx H le_rfl,one_mul]
+      have interval (x) (hx : x ∈ U i) (lo hi : ℝ)
+          (hlo : ∀ j ∈ range (a i h), lo ≤ price j)
+          (hhi : ∀ j ∈ range (a i h), price j ≤ hi) :
+          lo ≤ value x ∧ value x ≤ hi := by
+        have same (r : ℝ) : ∑ j ∈ range (a i h), x h j * r = r := by
+          rw [← sum_mul,unit i x hx h le,one_mul]
+        exact ⟨(same lo).symm.trans_le (sum_le_sum fun j hj =>
+          mul_le_mul_of_nonneg_left (hlo j hj) (hx.2.1 h le j (mem_range.mp hj))),
+          (sum_le_sum fun j hj => mul_le_mul_of_nonneg_left (hhi j hj)
+            (hx.2.1 h le j (mem_range.mp hj))).trans_eq (same hi)⟩
+      have ne : (range (a i h)).Nonempty := ⟨0,mem_range.mpr (size i h le)⟩
+      obtain ⟨u,hu,low⟩ := Finset.exists_min_image _ price ne
+      obtain ⟨v,hv,high⟩ := Finset.exists_max_image _ price ne
+      have bound (z) (hz : z ∈ U i) := interval z hz _ _ low high
+      refine ⟨pure,unit,?_⟩
+      intro x hx y hy
+      refine ⟨reaches x y hx hy,?_⟩
+      intro ε
+      cases i
+      · have row : IsGreatest ((fun q => J q y) '' U false) (price v) := by
+          refine ⟨⟨purePlan false v,pure false v,(reaches _ _ (pure _ _) hy).trans (atPure v (mem_range.mp hv))⟩,?_⟩
+          rintro _ ⟨q,hq,rfl⟩
+          exact (reaches _ _ hq hy).trans_le (bound q hq).2
+        have col : IsLeast (J x '' U true) (value x) := by
+          refine ⟨⟨y,hy,reaches x y hx hy⟩,?_⟩
+          rintro _ ⟨q,hq,rfl⟩
+          exact (reaches _ _ hx hq).ge
+        unfold gap
+        rw [row.csSup_eq,col.csInf_eq]
+        constructor
+        · exact fun e => ⟨v,mem_range.mp hv,e⟩
+        · rintro ⟨r,hr,e⟩
+          exact e.trans_le (sub_le_sub_right (high r (mem_range.mpr hr)) _)
+      · have row : IsGreatest ((fun q => J q y) '' U false) (value y) := by
+          refine ⟨⟨x,hx,reaches x y hx hy⟩,?_⟩
+          rintro _ ⟨q,hq,rfl⟩
+          exact (reaches _ _ hq hy).le
+        have col : IsLeast (J x '' U true) (price u) := by
+          refine ⟨⟨purePlan true u,pure true u,(reaches _ _ hx (pure _ _)).trans (atPure u (mem_range.mp hu))⟩,?_⟩
+          rintro _ ⟨q,hq,rfl⟩
+          exact (reaches _ _ hx hq).ge.trans' (bound q hq).1
+        unfold gap
+        rw [row.csSup_eq,col.csInf_eq]
+        constructor
+        · exact fun e => ⟨u,mem_range.mp hu,e⟩
+        · rintro ⟨r,hr,e⟩
+          exact e.trans_le (sub_le_sub_left (low r (mem_range.mpr hr)) _)
+    obtain ⟨pure,_,optimal⟩ := cut H h hh hhH a root mono player g
+    have backX (i) (x : X i) : mkX i x.1.val x.2.val = x := by
+      unfold mkX
+      rw [dif_pos (And.intro x.1.isLt x.2.isLt)]
+    have generated (i) (x : X i) (e : D i) (he : e ∈ choices i x) :
+        e.1.val = x.1.val ∧ parent i x.1.val e.2.val = x.2.val := by
+      have eq := (owner i e).symm.trans (congrArg (info i) (mem_filter.mp he).2)
+      obtain ⟨t,r⟩ := Prod.mk.inj eq
+      exact ⟨t,(congrArg (fun j => parent i j e.2.val) t.symm).trans r⟩
+    have choiceSum (i) (x : X i) (p : ℕ → ℕ → ℝ) :
+        (∑ e ∈ choices i x, liftPlan i p e) =
+          ∑ r ∈ cmenu i x.1.val x.2.val, p (x.1.val+1) r := by
+      refine sum_bij (fun e _ => e.2.val) ?_ ?_ ?_ ?_
+      · intro e he
+        obtain ⟨ht,hr⟩ := generated i x e he
+        exact mem_filter.mpr ⟨mem_range.mpr (by rw [← ht]; exact e.2.isLt),hr⟩
+      · intro e he f hf eq
+        exact inj i (Prod.ext ((generated i x e he).1.trans (generated i x f hf).1.symm) eq)
+      · intro r hr
+        obtain ⟨br,pr⟩ := mem_filter.mp hr
+        let e : D i := ⟨x.1,⟨r, mem_range.mp br⟩⟩
+        refine ⟨e,mem_filter.mpr ⟨mem_univ _,?_⟩,rfl⟩
+        change mkX i x.1.val (parent i x.1.val r) = x
+        rw [pr,backX]
+      · intro e he
+        unfold liftPlan
+        exact congrArg (fun t => p (t+1) e.2.val) (generated i x e he).1
+    have baseLift (i) (x : X i) (p : ℕ → ℕ → ℝ) (hp : p 0 0 = 1) :
+        base i (liftPlan i p) x = p x.1.val x.2.val := by
+      unfold base par
+      split
+      · rename_i h0
+        have hr := x.2.isLt
+        have b : a i x.1.val = 1 := (congrArg (a i) h0).trans (root i)
+        have hv : x.2.val < 1 := hr.trans_le b.le
+        rw [show x.2.val = 0 by omega,h0,hp]
+        rfl
+      · rename_i h0
+        have he : x.1.val-1+1 = x.1.val := by omega
+        have ht := x.1.isLt
+        have eq := readD i (x.1.val-1) x.2.val (by omega) (by rw [he]; exact x.2.isLt)
+        obtain ⟨l,r⟩ := Prod.mk.inj eq
+        change p ((mkD i (x.1.val-1) x.2.val).1.val+1)
+          (mkD i (x.1.val-1) x.2.val).2.val = _
+        rw [r,l,he]
+    have flows (i) (p : ℕ → ℕ → ℝ) (hp : p 0 0 = 1) :
+        liftPlan i p ∈ U i ↔ p ∈ Q i := by
+      constructor
+      · intro hu
+        refine ⟨hp,?_,?_⟩
+        · intro t ht r hr
+          cases t with
+          | zero =>
+            rw [root] at hr
+            rw [show r = 0 by omega,hp]
+            exact zero_le_one
+          | succ t =>
+            let e : D i := ⟨⟨t,ht⟩,⟨r,hr⟩⟩
+            exact hu.1 e
+        · intro t ht r hr
+          let x : X i := ⟨⟨t,ht⟩,⟨r,hr⟩⟩
+          have eq := hu.2 x
+          rw [choiceSum,baseLift i x p hp] at eq
+          exact eq
+      · intro hq
+        refine ⟨fun e => hq.2.1 _ e.1.isLt _ e.2.isLt,?_⟩
+        intro x
+        rw [choiceSum,baseLift i x p hp]
+        exact hq.2.2 _ x.1.isLt _ x.2.isLt
+    have same (i) : U i = liftPlan i '' Q i := by
+      ext u
+      constructor
+      · intro hu
+        let p := fun t r : ℕ => if t=0 then (1:ℝ) else u (mkD i (t-1) r)
+        have eq : liftPlan i p = u := by
+          funext e
+          change (if e.1.val + 1 = 0 then 1 else u (mkD i (e.1.val+1-1) e.2.val)) = u e
+          simp only [Nat.succ_ne_zero,if_false,Nat.add_sub_cancel,backD]
+        exact ⟨p,(flows i p rfl).mp (eq.symm ▸ hu),eq⟩
+      · rintro ⟨p,hp,rfl⟩
+        exact (flows i p hp.1).mpr hp
+    have pooled (L : ∀ i, D i → Option (D i))
+        (preserve : ∀ i u, u ∈ U i → ∀ e, (L i e).elim (1:ℝ) u = u e)
+        (i t) (ht : t < H) : ((A i t).image (fun e => mark i (L i e))).card = a i (t+1) := by
+      have level (e) (he : e ∈ A i t) : e.1.val = t := by
+        obtain ⟨z,hz,rfl⟩ := mem_image.mp he
+        exact congrArg Prod.fst (action i t ht z hz)
+      refine Eq.trans (card_image_of_injOn ?_) (plain i t ht)
+      intro e he f hf eq
+      have sameL : L i e = L i f := by simpa [mark] using congrFun eq i
+      let u := liftPlan i (purePlan i e.2.val)
+      have hu : u ∈ U i := by
+        rw [same]
+        exact ⟨_,pure i e.2.val,rfl⟩
+      have sameU : u e = u f := by
+        rw [← preserve i u hu e,← preserve i u hu f,sameL]
+      have te := level e he
+      have tf := level f hf
+      have self : parent i (t+1) e.2.val = e.2.val := if_pos (by rw [← te]; exact e.2.isLt)
+      unfold u liftPlan purePlan at sameU
+      have pe : parent i (e.1.val+1) e.2.val = e.2.val := if_pos e.2.isLt
+      have pf : parent i (f.1.val+1) e.2.val = e.2.val := by rw [tf]; exact self
+      rw [pe,pf,if_pos rfl] at sameU
+      have diff : f.2.val = e.2.val := by
+        by_contra hn
+        rw [if_neg hn] at sameU
+        exact one_ne_zero sameU
+      exact inj i (Prod.ext (te.trans tf.symm) diff.symm)
+    have leafCost (x y : ℕ → ℕ → ℝ) :
+        payFull (liftPlan false x) (liftPlan true y) = J x y := by
+      let f := fun z : N =>
+        χ H z * liftPlan false x (act false z) * liftPlan true y (act true z) *
+          (∑ j : Fin H, cost true ((up^[H-(j.val+1)]) z))
+      let prob := fun r s (b : Bool) => if b then w r s else 1 - w r s
+      let F := fun r s (b : Bool) =>
+        prob r s b * x H r * y H s * (d * (if (if player then !b else b) then 1 else 0))
+      have eval (z) (hz : z ∈ nodes H) : f z = F z.2.1 z.2.2.1 z.2.2.2 := by
+        have he : H-1+1 = H := by omega
+        have read (i p) : liftPlan i p (act i z) = p H (idx i z) := by
+          obtain ⟨l,r⟩ := Prod.mk.inj (action i (H-1) (by omega) z (by rwa [he]))
+          unfold liftPlan
+          rw [r,l,he]
+        have like : χ H z = prob z.2.1 z.2.2.1 z.2.2.2 := by
+          rw [likelihood H le_rfl _ hz,if_neg (not_lt.mpr hhH)]
+        unfold f
+        rw [like,read,read,payoff _ hz]
+        have endcost : cost true z = (if (if player then !z.2.2.2 else z.2.2.2) then 1 else 0) := by
+          simp [cost,pay,((member H z).mp hz).1,hhH]
+        rw [endcost]
+        rfl
+      change (∑ y : ↥(nodes H), f y.val) = _
+      rw [sum_coe_sort]
+      refine Eq.trans (sum_congr rfl eval) ?_
+      have bn : bits H = {false,true} := by
+        ext q
+        cases q <;> simp [bits,not_lt.mpr hhH]
+      unfold nodes J
+      rw [sum_product,sum_singleton,sum_product]
+      refine sum_congr rfl fun r _ => ?_
+      rw [sum_product]
+      refine sum_congr rfl fun s _ => ?_
+      rw [bn,sum_insert (by decide : false ∉ ({true} : Finset Bool)),sum_singleton]
+      cases player <;> simp [F,prob] <;> ring
+    have risk (x y : ℕ → ℕ → ℝ) :
+        riskGap (liftPlan false x) (liftPlan true y) = gap x y := by
+      unfold riskGap gap
+      rw [same,same,Set.image_image,Set.image_image]
+      simp only [leafCost]
+    refine ⟨same,pooled,leafCost,risk,?_,?_⟩
+    · intro x hx y hy ε
+      rw [risk]
+      exact (optimal x hx y hy).2 ε
+    · intro Ω inst μ x y ε
+      simp only [risk]
+  have mass (H : ℕ) (a : Bool → ℕ → ℕ) (root : ∀ i, a i 0 = 1) :
+      let parent := fun i t r => if r < a i t then r else 0
+      let menu := fun l t r => (range (a l (t+1))).filter fun u => parent l t u = r
+      let Q := fun l => {x : ℕ → ℕ → ℝ | x 0 0 = 1 ∧
+        (∀ t ≤ H, ∀ r < a l t, 0 ≤ x t r) ∧
+        ∀ t < H, ∀ r < a l t, ∑ u ∈ menu l t r, x (t+1) u = x t r}
+      (∀ i, ∀ x ∈ Q i, ∀ h ≤ H, ∑ r ∈ range (a i h), x h r = 1) ∧
+      (∀ k : ℕ, ∀ x : ℕ → ℝ, (∑ r ∈ range k, x r) = ∑ r : Fin k, x r.val) := by
+    intro parent menu Q
+    refine ⟨?_,fun k x => (Fin.sum_univ_eq_sum_range x k).symm⟩
+    intro i x hx h hh
+    induction h with
+    | zero => simp [root,hx.1]
+    | succ h ih =>
+      have prior := ih (by omega)
+      have pos : 0 < a i h := by
+        by_contra hn
+        have empty := Nat.eq_zero_of_not_pos hn
+        simp [empty] at prior
+      have maps : ∀ u ∈ range (a i (h+1)), parent i h u ∈ range (a i h) := by
+        intro u _
+        apply mem_range.mpr
+        unfold parent
+        split <;> assumption
+      rw [← sum_fiberwise_of_maps_to maps (x (h+1))]
+      refine Eq.trans (sum_congr rfl ?_) prior
+      intro r hr
+      exact hx.2.2 h hh r (mem_range.mp hr)
+  have law (H : ℕ) (hH : 0 < H) {N : Type} (nodes : ℕ → Finset N) (up : N → N)
+      (X D : Bool → Type) [∀ i, Fintype (D i)]
+      (own : ∀ i, D i → X i) (obs : ∀ i, N → X i) (act : ∀ i, N → D i)
+      (par : ∀ i, X i → Option (D i)) (dep : ∀ i, X i → ℕ)
+      (hmenu : ∀ i x, ∃ e, own i e = x)
+      (hdep : ∀ i x, dep i x < H)
+      (hpar : ∀ i x e, par i x = some e → dep i (own i e) < dep i x)
+      (hprev : ∀ t < H, ∀ z ∈ nodes (t+1), up z ∈ nodes t)
+      (hlegal : ∀ t < H, ∀ z ∈ nodes (t+1), ∀ i, own i (act i z) = obs i (up z))
+      (hrec : ∀ t < H, ∀ z ∈ nodes t, ∀ i,
+          par i (obs i z) = if t=0 then none else some (act i z))
+      (c : N → ℝ) (hc : ∀ z, 0 ≤ c z) (init : ∑ z ∈ nodes 0, c z = 1)
+      (kernel : ∀ t < H, ∀ y ∈ nodes t, ∀ a b,
+          own false a = obs false y → own true b = obs true y →
+          (∑ z ∈ nodes (t+1) with up z = y ∧ act false z = a ∧ act true z = b, c z) = 1) :
+      let menu := fun i x => univ.filter (fun e => own i e = x)
+      let base := fun i (u : D i → ℝ) x => (par i x).elim (1:ℝ) u
+      let U := fun i => {u : D i → ℝ | (∀ e, 0 ≤ u e) ∧
+                             ∀ x, (∑ e ∈ menu i x, u e) = base i u x}
+      let χ : ℕ → N → ℝ := Nat.rec (motive := fun _ => N → ℝ) c
+        (fun _ prev z => prev (up z) * c z)
+      (∀ z, 0 ≤ χ H z) ∧ ∀ x ∈ U false, ∀ y ∈ U true,
+        ∑ z : ↥(nodes H), χ H z.val * x (act false z.val) * y (act true z.val) = 1 := by
+    intro menu base U χ
+    clear hmenu hdep hpar
+    have cn (t z) : 0 ≤ χ t z := by
+      induction t generalizing z with
+      | zero => exact hc z
+      | succ t ih => exact mul_nonneg (ih (up z)) (hc z)
+    refine ⟨cn H,?_⟩
+    intro x hx y hy
+    let mass := fun (t : ℕ) (z : N) =>
+      if t = 0 then χ t z else χ t z * x (act false z) * y (act true z)
+    have mem (i u e) : e ∈ menu i u ↔ own i e = u := by simp [menu]
+    have next (t : ℕ) (ht : t < H) (u) (hu : u ∈ nodes t) :
+        ∑ z ∈ nodes (t+1) with up z = u, mass (t+1) z = mass t u := by
+      let B := (nodes (t+1)).filter fun z => up z = u
+      have memA (i) (z) (hz : z ∈ B) : act i z ∈ menu i (obs i u) := by
+        obtain ⟨hz',eq⟩ := mem_filter.mp hz
+        exact (mem i _ _).mpr ((hlegal t ht _ hz' i).trans (congrArg (obs i) eq))
+      let S := (menu false (obs false u)) ×ˢ (menu true (obs true u))
+      let pair := fun z => (act false z,act true z)
+      have projects (z) (hz : z ∈ B) : pair z ∈ S :=
+        mem_product.mpr ⟨memA false z hz,memA true z hz⟩
+      let f := fun p : D false × D true => χ t u * x p.1 * y p.2
+      have group (p) (hp : p ∈ S) : (∑ z ∈ B with pair z = p, mass (t+1) z) = f p := by
+        obtain ⟨a,b⟩ := p
+        obtain ⟨ha,hb⟩ := mem_product.mp hp
+        have cp : (∑ z ∈ B with pair z = (a,b), c z) = 1 := by
+          simpa only [B,pair,filter_filter,Prod.mk.injEq] using
+            kernel t ht u hu a b ((mem false _ _).mp ha) ((mem true _ _).mp hb)
+        calc
+          _ = f (a,b) * ∑ z ∈ B with pair z = (a,b), c z := by
+            rw [mul_sum]
+            apply sum_congr rfl
+            intro z hz
+            have uz := (mem_filter.mp (mem_filter.mp hz).1).2
+            obtain ⟨az,bz⟩ := Prod.mk.inj (mem_filter.mp hz).2
+            change χ t (up z) * c z * x (act false z) * y (act true z) = χ t u * x a * y b * c z
+            rw [uz,az,bz]
+            ring
+          _ = f (a,b) := by rw [cp,mul_one]
+      rw [← sum_fiberwise_of_maps_to projects]
+      refine (sum_congr rfl group).trans ?_
+      unfold S
+      rw [sum_product]
+      simp only [← mul_sum,hy.2,← sum_mul,hx.2]
+      unfold base
+      rw [hrec t ht u hu false,hrec t ht u hu true]
+      by_cases h : t = 0 <;> simp [h,mass]
+    have norm (t : ℕ) (ht : t ≤ H) : ∑ z ∈ nodes t, mass t z = 1 := by
+      induction t with
+      | zero => exact init
+      | succ t ih =>
+        rw [← sum_fiberwise_of_maps_to (hprev t ht)]
+        exact (sum_congr rfl (next t ht)).trans (ih (by omega))
+    have asLeaves (f : N → ℝ) :
+        ∑ y : ↥(nodes H), f y.val = ∑ n ∈ nodes H, f n :=
+      (sum_subtype (nodes H) (fun _ => Iff.rfl) f).symm
+    simpa only [mass, if_neg hH.ne'] using (asLeaves (mass H)).trans (norm H le_rfl)
+  have test {Z S : Type} [Fintype Z] [Nonempty Z] [MeasurableSpace S]
+      (k T : ℕ) (hk : 2 ≤ k)
+      (ε d δ : ℝ) (he : 0 < ε) (hd : 0 < d) (he' : ε < d / 2)
+      (hδ : 0 < δ) (hδ' : δ ≤ 1 / 8)
+      (μ : Measure S) [IsProbabilityMeasure μ]
+      (r : Z → Fin k)
+      (P : Option (Fin k) → S → ℕ → (Fin T → Option Z) → Z → ℝ)
+      (nn : ∀ i s t, t < T → ∀ σ y, 0 ≤ P i s t σ y)
+      (norm : ∀ i s t, t < T → ∀ σ, ∑ y, P i s t σ y = 1)
+      (factor : ∀ j s t, t < T → ∀ σ y, r y ≠ j →
+        P (some j) s t σ y = P none s t σ y)
+      (out : S → (Fin T → Z) → Fin k → ℝ)
+      (hn : ∀ s x j, 0 ≤ out s x j) (hs : ∀ s x, ∑ j, out s x j ≤ 1) :
+      let past := fun (t : ℕ) (x : Fin T → Z) (j : Fin T) => if j.val < t then some (x j) else none
+      let wt := fun i s (x : Fin T → Z) => ∏ t : Fin T, P i s t.val (past t.val x) (x t)
+      let fail := fun j s => ∑ x, if out s x j ≤ 1/2 then wt (some j) s x else 0
+      ∀ risk : Fin k → S → ℝ, (∀ j s, fail j s ≤ risk j s) →
+      (∀ j, Integrable (risk j) μ) → (∀ j, (∫ s, risk j s ∂μ) ≤ δ) →
+      3 * ((k:ℝ)-1) / 4 ≤ (T:ℝ) := by
+    clear he hd he' hδ
+    intro past wt fail risk major hint accuracy
+    have int : Integrable (fun s => ∑ j, risk j s) μ :=
+      integrable_finsetSum univ (fun j _ => hint j)
+    obtain ⟨s,hseed⟩ := exists_le_integral int
+    have hacc : (∑ j, fail j s) ≤ k*δ := by
+      refine le_trans (sum_le_sum (s := univ) (fun j _ => major j s)) (le_trans hseed ?_)
+      rw [integral_finsetSum univ (fun j _ => hint j)]
+      simpa only [sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul]
+        using sum_le_sum (s := univ) (fun j _ => accuracy j)
+    let Ω := Fin T → Z
+    let W := fun (q : ℕ → Option (Fin k)) (ω : Ω) =>
+      ∏ t : Fin T, P (q t.val) s t.val (past t.val ω) (ω t)
+    have total (q : ℕ → Option (Fin k)) : (∑ ω, W q ω) = 1 := by
+      let _ : Inhabited Z := Classical.inhabited_of_nonempty inferInstance
+      let Tape := Fin T → Z
+      let K := fun t => P (q t) s t
+      let draw := fun t (x : Tape) => if h : t < T then x ⟨t,h⟩ else default
+      let wt := fun n (x : Tape) => ∏ t ∈ range n, K t (past t x) (draw t x)
+      have ps (t) (ht : t < T) (σ) : (∑ y, K t σ y) = 1 :=
+        norm _ s t ht σ
+      let C := (Fintype.card Z : ℝ)
+      have cp : 0 < C := by unfold C; exact_mod_cast (Fintype.card_pos (α:=Z))
+      let rep := fun (t : Fin T) (x : Tape) (y : Z) => Function.update x t y
+      have old (t : Fin T) (x : Tape) (y) (r : ℕ) (le : r ≤ t.val) :
+          past r (rep t x y) = past r x := by
+        funext j
+        by_cases h : j.val < r
+        · have ne : j ≠ t := fun jt => by rw [jt] at h; omega
+          simp only [past,rep,Function.update_apply,ne,if_false]
+        · simp [past,h]
+      have before (t : Fin T) (x : Tape) (y) (r : ℕ) (lt : r < t.val) :
+          draw r (rep t x y) = draw r x := by
+        have hr : r < T := lt.trans t.isLt
+        have ne : (⟨r,hr⟩:Fin T) ≠ t := fun eq => by
+          have e : r = t.val := congrArg Fin.val eq
+          omega
+        simp [draw,hr,rep,ne]
+      have frozen (t : Fin T) (x : Tape) (y) :
+          wt t.val (rep t x y) = wt t.val x := by
+        apply prod_congr rfl
+        intro r hr
+        rw [old t x y r (mem_range.mp hr).le,before t x y r (mem_range.mp hr)]
+      have now (t : Fin T) (x : Tape) (y) : draw t.val (rep t x y) = y := by
+        simp [draw,t.isLt,rep]
+      have exchange (t : Fin T) (f : Tape → ℝ) :
+          C * ∑ x, f x = ∑ x, ∑ y : Z, f (rep t x y) := by
+        let g := fun p : Tape × Z => (rep t p.1 p.2, p.1 t)
+        have inv : Function.Involutive g := by
+          rintro ⟨x,y⟩
+          simp [g,rep]
+        have eq := Fintype.sum_equiv (inv.toPerm g) (fun p => f (rep t p.1 p.2))
+          (fun p => f p.1) (fun _ => rfl)
+        rw [Fintype.sum_prod_type, Fintype.sum_prod_type] at eq
+        simpa only [C,sum_const,card_univ,nsmul_eq_mul,← mul_sum] using eq.symm
+      have one (t : Fin T) (f : Tape → ℝ) :
+          C * ∑ x, wt (t.val+1) x * f x =
+            ∑ x, wt t.val x * ∑ y, K t.val (past t.val x) y * f (rep t x y) := by
+        rw [exchange t]
+        apply sum_congr rfl
+        intro x _
+        rw [mul_sum]
+        apply sum_congr rfl
+        intro y _
+        have upd (u : Tape) : wt (t.val+1) u = wt t.val u * K t.val (past t.val u) (draw t.val u) :=
+          prod_range_succ _ _
+        rw [upd,frozen,old t x y _ le_rfl,now,mul_assoc]
+      have projection (s : ℕ) (hs : s ≤ T) (f : Tape → ℝ)
+          (hp : ∀ j : Fin T, s ≤ j.val → ∀ x y, f (rep j x y) = f x) :
+          C^(T-s) * ∑ x, wt T x * f x = ∑ x, wt s x * f x := by
+        have pastOnly (t : Fin T) (le : s ≤ t.val) :
+            C * ∑ x, wt (t.val+1) x * f x = ∑ x, wt t.val x * f x := by
+          rw [one t f]
+          refine sum_congr rfl fun x _ => ?_
+          simp only [hp t le,← sum_mul,ps _ t.isLt,one_mul]
+        have aux (n) (hn : s ≤ n) (hu : n ≤ T) :
+            C^(n-s) * ∑ x, wt n x * f x = ∑ x, wt s x * f x := by
+          induction n, hn using Nat.le_induction with
+          | base => simp
+          | succ n le ih =>
+            rw [show n+1-s=n-s+1 by omega, pow_succ,mul_assoc]
+            exact (congrArg (C^(n-s)*·) (pastOnly ⟨n,hu⟩ le)).trans (ih (by omega))
+        exact aux T hs le_rfl
+      have full : (∑ x, wt T x) = 1 := by
+        have id := projection 0 (Nat.zero_le T) (fun _ => 1) (fun _ _ _ _ => rfl)
+        apply mul_left_cancel₀ (pow_pos cp T).ne'
+        have raw (x) : wt 0 x = 1 := by simp [wt]
+        simpa only [Nat.sub_zero,mul_one,raw,sum_const,card_univ,nsmul_eq_mul,Tape,
+           Fintype.card_fun,Fintype.card_fin,Nat.cast_pow,C] using id
+      refine (sum_congr rfl ?_).trans full
+      intro x _
+      unfold wt
+      rw [Finset.prod_range]
+      exact prod_congr rfl fun t _ => by simp [K,draw,t.isLt]
+    let w := W (fun _ => none)
+    have nw : ∑ x, w x = 1 := total (fun _ => none)
+    have wp (x : Ω) : 0 ≤ w x := prod_nonneg fun t _ => nn _ _ _ t.isLt _ _
+    let played (x : Ω) := univ.image (fun t => r (x t))
+    let heavy (x : Ω) := univ.filter (fun j => 1/2 < out s x j)
+    let missed (x : Ω) := (univ : Finset (Fin k)) \ (played x ∪ heavy x)
+    have count (x : Ω) : (k:ℝ) - T - 1 ≤ (missed x).card := by
+      have cp : (played x).card ≤ T := card_image_le.trans (by simp)
+      have ch : (heavy x).card ≤ 1 := by
+        apply Finset.card_le_one.mpr
+        intro i hi j hj
+        by_contra e
+        have l := (mem_filter.mp hi).2
+        have r' := (mem_filter.mp hj).2
+        have a : ∑ l ∈ ({i,j} : Finset (Fin k)), out s x l ≤ ∑ l, out s x l :=
+          sum_le_sum_of_subset_of_nonneg (subset_univ _) (fun l _ _ => hn s x l)
+        rw [sum_pair e] at a
+        linarith only [l,r',a,hs s x]
+      have cu := card_union_le (played x) (heavy x)
+      have eq : (missed x).card = k - (played x ∪ heavy x).card := by
+        unfold missed
+        rw [card_sdiff_of_subset (subset_univ _),card_univ,Fintype.card_fin]
+      have step : k ≤ (missed x).card + T + 1 := by omega
+      have step' : (k:ℝ) ≤ (missed x).card + (T:ℝ) + 1 := by exact_mod_cast step
+      linarith only [step']
+    have bound (x : Ω) : ((k:ℝ) - T - 1) * w x ≤
+        ∑ j, if out s x j ≤ 1/2 then wt (some j) s x else 0 := by
+      calc
+        _ ≤ ((missed x).card : ℝ) * w x := mul_le_mul_of_nonneg_right (count x) (wp x)
+        _ = ∑ _j ∈ missed x, w x := by rw [sum_const,nsmul_eq_mul]
+        _ = ∑ j ∈ missed x, if out s x j ≤ 1/2 then wt (some j) s x else 0 := by
+          apply sum_congr rfl
+          intro j hj
+          have miss := (mem_sdiff.mp hj).2
+          have untried (t : Fin T) : r (x t) ≠ j := by
+            intro h
+            apply miss
+            exact mem_union_left _ (mem_image.mpr ⟨t,mem_univ _,h⟩)
+          have notHeavy : out s x j ≤ 1/2 := by
+            apply le_of_not_gt
+            intro h
+            apply miss
+            exact mem_union_right _ (mem_filter.mpr ⟨mem_univ _,h⟩)
+          rw [if_pos notHeavy]
+          exact prod_congr rfl fun t _ => (factor j s t.val t.isLt _ (x t) (untried t)).symm
+        _ ≤ _ := by
+          apply sum_le_sum_of_subset_of_nonneg (subset_univ _)
+          intro j _ _
+          split
+          · exact prod_nonneg fun t _ => nn _ _ _ t.isLt _ _
+          · exact le_rfl
+    have v := sum_le_sum (s := univ) (fun x _ => bound x)
+    rw [← mul_sum,nw,mul_one,sum_comm] at v
+    have hh : (k:ℝ) - T - 1 ≤ k*δ := v.trans hacc
+    have hk' : (2:ℝ) ≤ k := by exact_mod_cast hk
+    linarith only [hk',hh,mul_le_mul_of_nonneg_left hδ' (Nat.cast_nonneg (α := ℝ) k)]
+  intro feasible a root mono accept player h hh hhH hterm hk he' T success
+  let k := a player h
+  let d : ℝ := ((H-h+1:ℕ):ℝ)
+  have pd : 0 < d := by unfold d; positivity
+  let alt := fun (s : Option (Fin k)) (r : ℕ) =>
+    if s.map Fin.val = some r then (1:ℝ) else 0
+  have good (s r) : alt s r ∈ Set.Icc (0:ℝ) 1 := by
+    unfold alt
+    split <;> constructor <;> norm_num
+  let N := ℕ × ℕ × ℕ × Bool
+  let bits := fun t => if t < h then ({false} : Finset Bool) else univ
+  let nodes := fun t => ({t} : Finset ℕ) ×ˢ
+    (range (a false t) ×ˢ (range (a true t) ×ˢ bits t))
+  let idx := fun (i : Bool) (z : N) => if i then z.2.2.1 else z.2.1
+  let parent := fun i t r => if r < a i t then r else 0
+  let up : N → N := fun z => (z.1-1,parent false (z.1-1) z.2.1,
+    parent true (z.1-1) z.2.2.1,if z.1 ≤ h then false else z.2.2.2)
+  let X := fun i => (t : Fin H) × Fin (a i t.val)
+  let D := fun i => (t : Fin H) × Fin (a i (t.val+1))
+  let name := fun i (e : D i) => (e.1.val,e.2.val)
+  let dep := fun i (x : X i) => x.1.val
+  let c := fun j (z : N) => if z.1 = h then
+    (if z.2.2.2 then alt j (idx player z) else 1 - alt j (idx player z)) else 1
+  let pay := fun z : N =>
+    if h ≤ z.1 ∧ z.1 ≤ H then (if player then !z.2.2.2 else z.2.2.2) else false
+  let cost := fun (i : Bool) z =>
+    let r := if pay z then (1:ℝ) else 0
+    if i then r else 1-r
+  obtain ⟨own,obs,act,par,model⟩ := build H h hh hhH a root mono player
+  obtain ⟨hm,hdep,hpar,hprev,hlegal,hrec,hc,hinit,hnorm,hloss,hcomp,hinj,ne,_,_,
+    _,_,_,_,early,ordinary,_,_,lifted,poolwidth,_⟩ := model (alt none) (good none)
+  obtain ⟨leaf,mleaf⟩ := ne
+  let Z := ↥(nodes H)
+  let Past := Fin T → Option Z
+  let Tape := Fin T → Z
+  have : Nonempty Z := ⟨⟨leaf,mleaf⟩⟩
+  let menu := fun i x => univ.filter (fun e => own i e = x)
+  let base := fun i (u : D i → ℝ) x => (par i x).elim (1:ℝ) u
+  let U := fun i => {u : D i → ℝ | (∀ e, 0 ≤ u e) ∧
+                         ∀ x, (∑ e ∈ menu i x, u e) = base i u x}
+  let valid := fun v : N → ℝ =>
+    (∀ z, 0 ≤ v z) ∧ (∑ z ∈ nodes 0, v z = 1) ∧
+      ∀ t < H, ∀ y ∈ nodes t, ∀ b e,
+        own false b = obs false y → own true e = obs true y →
+        (∑ z ∈ nodes (t+1) with up z = y ∧ act false z = b ∧ act true z = e, v z) = 1
+  have ok (j) : valid (c j) := by
+    obtain ⟨_,_,_,_,_,_,hc',hi',hk',_⟩ := model (alt j) (good j)
+    exact ⟨hc',hi',hk'⟩
+  have game := success nodes up X D own obs act par dep hm hdep hpar hprev hlegal hrec cost
+    hloss hcomp name hinj ⟨leaf,mleaf⟩
+  have timed : terminal = true → ∀ t < H, t+1 < H → ∀ x ∈ nodes (t+1), ∀ y ∈ nodes (t+1),
+        cost true x = cost true y := by
+    intro ht t le lt x hx y hy
+    have low : t+1 < h := by rw [hterm ht]; exact lt
+    exact (early t le x hx low).trans (early t le y hy low).symm
+  specialize game timed
+  have eligible (L : ∀ i, D i → Option (D i))
+      (_rec : ∀ i e, L i e = if 2 ≤ (menu i (own i e)).card then some e
+                       else (par i (own i e)).bind (L i))
+      (lp : ∀ i u, u ∈ U i → ∀ e, (L i e).elim (1:ℝ) u = u e) :
+      allowed (fun i (t : Fin H) => (((nodes (t.val+1)).image (act i)).image (fun e =>
+        Function.update (fun j => (none : Option (D j))) i (if pool then L i e else some e))).card) := by
+    convert accept using 1
+    funext i t
+    cases pool
+    · exact ordinary i t.val t.isLt
+    · exact poolwidth L lp i t.val t.isLt
+  obtain ⟨S,fs,μ,q,out,hp,hq,hout,accuracy⟩ := game
+    (by convert! eligible using 1; congr!)
+    ⟨c none,by convert! ok none using 1; congr!⟩
+  let χ := fun j => Nat.rec (motive := fun _ => N → ℝ) (c j) (fun _ prev z => prev (up z) * c j z)
+  let Pr := fun j (s : S) (t : ℕ) (σ : Past) (z : Z) =>
+    χ j H z.val * q false s t σ (act false z.val) * q true s t σ (act true z.val)
+  let bit := fun z : Z => z.val.2.2.2
+  let arm := fun z : Z => (⟨parent player h (idx player z.val), by
+    change (if idx player z.val < k then idx player z.val else 0) < k
+    unfold k
+    split <;> omega⟩ : Fin k)
+  have lawj (j) := law H (by omega) nodes up X D own obs act par dep hm hdep hpar hprev
+    hlegal hrec (c j) (ok j).1 (ok j).2.1 (by convert! (ok j).2.2 using 1; congr!)
+  have pn : ∀ j s t, t < T → ∀ σ y, 0 ≤ Pr j s t σ y := by
+    intro j s t ht σ y
+    exact mul_nonneg (mul_nonneg ((lawj j).1 y.val) ((hq false s t ht σ).1 _))
+      ((hq true s t ht σ).1 _)
+  have norm : ∀ j s t, t < T → ∀ σ, ∑ y, Pr j s t σ y = 1 :=
+    fun j s t ht σ => (lawj j).2 _ (hq false s t ht σ) _ (hq true s t ht σ)
+  have chance (j) (y : Z) : χ j H y.val =
+      if bit y then alt j (arm y).val else 1 - alt j (arm y).val := by
+    obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,eq,_⟩ := model (alt j) (good j)
+    exact eq y.val y.property
+  have factor : ∀ j s t, t < T → ∀ σ y, arm y ≠ j →
+      Pr (some j) s t σ y = Pr none s t σ y := by
+    intro j s t ht σ y e
+    unfold Pr
+    rw [chance,chance]
+    have e' : j.val ≠ (arm y).val := fun heq => e (Fin.ext heq.symm)
+    cases hb : bit y <;> simp [alt,e']
+  let m := fun l t r => (range (a l (t+1))).filter fun u => parent l t u = r
+  let Q := fun l => {x : ℕ → ℕ → ℝ | x 0 0 = 1 ∧
+    (∀ t ≤ H, ∀ r < a l t, 0 ≤ x t r) ∧
+    ∀ t < H, ∀ r < a l t, ∑ u ∈ m l t r, x (t+1) u = x t r}
+  let lift := fun i (x : ℕ → ℕ → ℝ) (e : D i) => x (e.1.val+1) e.2.val
+  have rep (i s x) : ∃ v ∈ Q i, lift i v = out i s x := by
+    have hmem : out i s x ∈ U i := by convert! hout i s x using 1; congr!
+    exact show out i s x ∈ lift i '' Q i from (lifted i) ▸ hmem
+  choose v hv vo using rep
+  let answer := fun s x (j : Fin k) => v player s x h j.val
+  have unit (i s x) : ∑ r ∈ range (a i h), v i s x h r = 1 :=
+    (mass H a root).1 i _ (hv i s x) h hhH
+  have ans : ∀ s x, ∑ j, answer s x j ≤ 1 := by
+    intro s x
+    unfold answer
+    exact ((mass H a root).2 k (v player s x h) ▸ unit player s x).le
+  let _ : MeasurableSpace S := fs
+  let _ : IsProbabilityMeasure μ := hp
+  let past := fun (t : ℕ) (x : Tape) (j : Fin T) => if j.val < t then some (x j) else none
+  let wt := fun j s (x : Tape) => ∏ t : Fin T, Pr j s t.val (past t.val x) (x t)
+  let reward := fun y : Z => ∑ j : Fin H, cost true ((up^[H-(j.val+1)]) y.val)
+  let J := fun j (x : D false → ℝ) (y : D true → ℝ) =>
+    ∑ z : Z, χ j H z.val * x (act false z.val) * y (act true z.val) * reward z
+  let gap := fun j x y => sSup ((fun v => J j v y) '' U false) - sInf (J j x '' U true)
+  let risk := fun j s => ∑ x, if ε < gap (some j) (out false s x) (out true s x)
+    then wt (some j) s x else 0
+  have sure (j) : Integrable (risk j) μ ∧ (∫ s, risk j s ∂μ) ≤ δ := by
+    have cl := accuracy (c (some j)) (by convert! ok (some j) using 1; congr!)
+    unfold risk gap J
+    convert! cl using 1 <;> congr!
+  refine test k T hk ε d δ he pd he' hδ hd1 μ arm Pr pn norm factor answer
+    (fun s x j => (hv player s x).2.1 h hhH j.val j.isLt) ans risk ?_
+    (fun j => (sure j).1) (fun j => (sure j).2)
+  intro j s₀
+  let price := fun r => ∑ _ ∈ Icc h H, if player then 1-alt (some j) r else alt (some j) r
+  let value := fun x : ℕ → ℕ → ℝ => ∑ r ∈ range k, x h r * price r
+  have classify (s x) (bad : answer s x j ≤ 1/2) :
+      ε < if player then value (v true s x) - price j.val
+          else price j.val - value (v false s x) := by
+    have val (r) : price r =
+        (if player then d else 0) +
+        (if r = j.val then (if player then -d else d) else 0) := by
+      change (∑ _ ∈ Icc h H, if player then 1-alt (some j) r else alt (some j) r) = _
+      rw [sum_const,Nat.card_Icc,nsmul_eq_mul,show H+1-h = H-h+1 by omega]
+      change d * _ = _
+      by_cases er : r = j.val
+      · subst r
+        cases player <;> simp [alt]
+      · cases player <;> simp [alt,Ne.symm er,er]
+    have idv : value (v player s x) = (if player then d else 0) + answer s x j * (if player then -d else d) := by
+      unfold value
+      simp_rw [val,mul_add]
+      rw [sum_add_distrib,← sum_mul,unit player s x]
+      simp [answer,j.isLt,mul_ite]
+    have pj := val j.val
+    have gain := mul_le_mul_of_nonneg_right bad pd.le
+    have half : ε < d/2 := he'
+    cases player <;> simp only [Bool.false_eq_true,ite_true,ite_false] at idv pj ⊢ <;>
+      linarith only [idv,pj,gain,half]
+  unfold risk
+  apply sum_le_sum
+  intro x _
+  let s := s₀
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,criterion,_⟩ :=
+    model (alt (some j)) (good (some j))
+  by_cases bad : answer s x j ≤ 1/2
+  · rw [if_pos bad]
+    have fails := (criterion _ (hv false s x) _ (hv true s x) ε).mpr
+      ⟨j.val,j.isLt,classify s x bad⟩
+    change ε < gap (some j) (lift false (v false s x)) (lift true (v true s x)) at fails
+    rw [show lift false (v false s x) = out false s x from vo false s x,
+      show lift true (v true s x) = out true s x from vo true s x] at fails
+    exact le_of_eq (if_pos fails).symm
+  · rw [if_neg bad]
+    split
+    · exact prod_nonneg (fun t _ => pn (some j) s t.val t.isLt _ _)
+    · exact le_rfl
+
+end AdaptiveFTRL.Foundations.KernelSearch

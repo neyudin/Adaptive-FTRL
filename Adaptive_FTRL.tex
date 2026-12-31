@@ -1,0 +1,74 @@
+\documentclass{article}
+\input{mathglyphs}
+\usepackage{microtype,graphicx,booktabs}
+\usepackage{xurl}
+% The template's unnumbered review notice has no footnote mark.
+\usepackage[hyperfootnotes=false]{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+% \usepackage{icml2027}
+\usepackage[preprint]{icml2027} % [preprint] [accepted]
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{multirow}
+\usepackage{placeins}
+\usepackage{enumitem}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{example}{Example}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\Gap}{\operatorname{Gap}}
+\newcommand{\Reg}{\operatorname{Reg}}
+\newcommand{\E}{\mathbb E}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\ours}{DA-FTRL}
+% Without author names (no option in icml2027) the text does not name the repository.
+\newcommand{\codesource}{\ificmlshowauthors the GitHub repository\footnote{\url{https://github.com/neyudin/Adaptive-FTRL}}\else the supplementary material\fi}
+\input{generated/numbers}
+% generated table rows are read with the primitive \input, which is safe before \bottomrule
+\makeatletter\newcommand{\tableinput}[1]{\@@input #1 }\makeatother
+
+\icmltitlerunning{Learning Nash Equilibria in Unknown Game Trees with Bandit Feedback}
+\begin{document}
+\twocolumn[
+\icmltitle{Learning Nash Equilibria in Unknown Game Trees\texorpdfstring{\\}{} with Bandit Feedback}
+\begin{icmlauthorlist}
+\icmlauthor{Yuriy Dorn}{a}
+\icmlauthor{Nikita Yudin}{b,c}
+\icmlauthor{Alexander Gasnikov}{c,d}
+\icmlauthor{Nhat Trung Nguyen}{c}
+\icmlauthor{Alexander Rogozin}{c}
+\icmlauthor{Filipp Molodtsov}{c,e}
+\icmlauthor{Fedor Ermolaev}{c}
+\end{icmlauthorlist}
+\icmlaffiliation{a}{MSU AI Institute}
+\icmlaffiliation{b}{HSE University}
+\icmlaffiliation{c}{MIRAI}
+\icmlaffiliation{d}{Innopolis University}
+\icmlaffiliation{e}{YSDA}
+\icmlcorrespondingauthor{Nikita Yudin}{nikita.yudin.math@gmail.com}
+\icmlkeywords{extensive-form games, imperfect information, bandit feedback, regret minimization, sample complexity, follow the regularized leader}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+
+\input{body}
+
+\bibliography{refs}
+\bibliographystyle{icml2027}
+
+\clearpage
+\appendix
+\onecolumn
+\input{appendix}
+
+\end{document}

@@ -1,0 +1,45 @@
+cff-version: 1.2.0
+message: "If you use the code, data or proofs in this repository, please cite the preprint."
+type: software
+title: "Adaptive-FTRL"
+authors:
+  - family-names: Dorn
+    given-names: Yuriy
+  - family-names: Yudin
+    given-names: Nikita
+  - family-names: Gasnikov
+    given-names: Alexander
+  - family-names: Nguyen
+    given-names: Nhat Trung
+  - family-names: Rogozin
+    given-names: Alexander
+  - family-names: Molodtsov
+    given-names: Filipp
+  - family-names: Ermolaev
+    given-names: Fedor
+abstract: "Lean 4 proofs of regret and episode complexity bounds for depth-adaptive follow-the-regularized-leader (DA-FTRL) in two-player zero-sum extensive-form games with unknown trees and bandit feedback, with the code, data and recorded results of reproducible C++ and Python experiments."
+repository-code: "https://github.com/neyudin/Adaptive-FTRL"
+license: MIT
+preferred-citation:
+  type: generic
+  title: "Learning Nash Equilibria in Unknown Game Trees with Bandit Feedback"
+  authors:
+    - family-names: Dorn
+      given-names: Yuriy
+    - family-names: Yudin
+      given-names: Nikita
+    - family-names: Gasnikov
+      given-names: Alexander
+    - family-names: Nguyen
+      given-names: Nhat Trung
+    - family-names: Rogozin
+      given-names: Alexander
+    - family-names: Molodtsov
+      given-names: Filipp
+    - family-names: Ermolaev
+      given-names: Fedor
+  year: 2026
+  database: arXiv
+  number: "2612.47225"
+  doi: 10.48550/arXiv.2612.47225
+  url: "https://arxiv.org/abs/2612.47225"

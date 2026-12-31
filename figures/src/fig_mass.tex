@@ -1,0 +1,53 @@
+\documentclass[tikz,border=1pt]{standalone}
+\input{../../mathglyphs}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{chance}{HTML}{6B6B6B}
+\definecolor{own}{HTML}{1F4E79}
+\begin{document}
+\begin{tikzpicture}[x=0.95in,y=1in,font=\footnotesize,
+  dec/.style={circle,draw=own,line width=.7pt,fill=own!12,inner sep=0pt,minimum size=11pt},
+  ch/.style={rectangle,draw=chance,line width=.7pt,fill=chance!15,inner sep=0pt,minimum size=9.5pt},
+  frc/.style={circle,draw=own!60,line width=.6pt,fill=white,inner sep=0pt,minimum size=8pt},
+  edge/.style={line width=.7pt,own},
+  cedge/.style={line width=.7pt,chance},
+  fedge/.style={line width=.7pt,own!60,densely dashed}]
+% column headers
+\node[anchor=base] at (0.16,0.62) {stage 1};
+\node[anchor=base] at (1.38,0.62) {stage 2};
+\node[anchor=base] at (2.12,0.62) {$q(e)$};
+\node[anchor=base] at (2.55,0.62) {$p_t(e)$};
+\node[anchor=base] at (3.00,0.62) {$q(e)\,p_t(e)$};
+\draw[black!40,line width=.52pt] (-0.08,0.555)--(3.24,0.555);
+% tree
+\node[dec] (root) at (0.10,-0.02) {};
+\node[ch] (coin) at (0.72,0.28) {};
+\node[frc] (f1) at (1.30,0.40) {};
+\node[frc] (f2) at (1.30,0.14) {};
+\node[frc] (f3) at (1.30,-0.30) {};
+\draw[edge] (root) -- node[above,sloped,inner sep=1.5pt]{$\mathsf L$: 0.6} (coin);
+\draw[edge] (root) -- node[below,sloped,inner sep=1.5pt]{$\mathsf R$: 0.4} (f3);
+\draw[cedge] (coin) -- node[above,sloped,inner sep=1pt]{heads $\tfrac12$} (f1);
+\draw[cedge] (coin) -- node[below,sloped,inner sep=1pt]{tails $\tfrac12$} (f2);
+\draw[fedge,-{Stealth[length=3.5pt]}] (f1) -- ++(0.36,0) node[right,inner sep=2pt,text=black]{$e_1$};
+\draw[fedge,-{Stealth[length=3.5pt]}] (f2) -- ++(0.36,0) node[right,inner sep=2pt,text=black]{$e_2$};
+\draw[fedge,-{Stealth[length=3.5pt]}] (f3) -- ++(0.36,0) node[right,inner sep=2pt,text=black]{$e_3$};
+% table
+\foreach \y/\m/\p/\s in {0.40/0.6/{\tfrac12}/0.3,0.14/0.6/{\tfrac12}/0.3,-0.30/0.4/1/0.4}{
+  \node at (2.12,\y) {$\m$};
+  \node at (2.55,\y) {$\p$};
+  \node at (3.00,\y) {$\s$};
+}
+\draw[black!40,line width=.52pt] (1.95,-0.47)--(3.24,-0.47);
+\node at (2.12,-0.58) {$1.6$};
+\node at (3.00,-0.58) {$1$};
+\node[anchor=east] at (1.93,-0.58) {sum over stage 2:};
+% legend
+\node[dec,minimum size=8pt] (l1) at (-0.02,-0.58) {};
+\node[anchor=west,inner sep=2pt] at (l1.east) {choice};
+\node[ch,minimum size=7pt] (l2) at (-0.02,-0.76) {};
+\node[anchor=west,inner sep=2pt] at (l2.east) {chance};
+\draw[fedge,-{Stealth[length=3.5pt]}] (0.52,-0.76) -- ++(0.26,0) node[right,inner sep=2pt,text=black]{forced move};
+\end{tikzpicture}
+\end{document}
